@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+typedef Json = Map<String, Object?>;
+
+final class ApiError implements Exception {
+  const ApiError(this.code);
+  final String code;
+
+  String get message => switch (code) {
+    'unauthenticated' => 'Votre session a expiré. Reconnectez-vous.',
+    'invalid_credentials' => 'Adresse e-mail ou mot de passe incorrect.',
+    'temporary_password_expired' =>
+      'Demandez à votre responsable de renvoyer vos identifiants.',
+    'password_reuse' => 'Choisissez un mot de passe différent du temporaire.',
+    'invalid_details' => 'Vérifiez les informations saisies.',
+    'restaurant_suspended' => 'Cet établissement est suspendu.',
+    'restaurant_not_found' => 'Vous n’avez plus accès à cet établissement.',
+    'forbidden' => 'Votre rôle ne permet pas cette action.',
+    'conflict' => 'Les données ont changé. Actualisez et réessayez.',
+    'too_many_attempts' => 'Trop de tentatives. Réessayez plus tard.',
+    _ => 'EasyResto est momentanément indisponible.',
+  };
+}
+
+Uri apiOrigin() {
+  const configured = String.fromEnvironment('EASYRESTO_API_URL');
+  final uri = Uri.parse(
+    configured.isNotEmpty
+        ? configured
+        : Platform.isAndroid
+        ? 'http://10.0.2.2:3001'
+        : 'http://127.0.0.1:3001',
+  );
+  if (!{'http', 'https'}.contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw ArgumentError('EASYRESTO_API_URL doit être une origine HTTP(S).');
+  }
+  return uri;
+}
+
+abstract interface class EasyRestoApi {
+  Future<Account> signIn(String email, String password);
+  Future<Account> changeTemporaryPassword(String password);
+  Future<Workspace> workspace(int id, {String? section, int page = 1});
+  Future<void> action(int id, String name, Json body);
+  Future<void> signOut();
+  void close();
+}
+
+final class HttpEasyRestoApi implements EasyRestoApi {
+  HttpEasyRestoApi(this.origin, {HttpClient? client})
+    : _client = client ?? HttpClient();
+  final Uri origin;
+  final HttpClient _client;
+  String? _token;
+
+  Future<Json> _request(
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+  }) async {
+    try {
+      final request = await _client
+          .openUrl(
+            body == null ? 'GET' : 'POST',
+            origin.replace(path: '/api/auth/$path', queryParameters: query),
+          )
+          .timeout(const Duration(seconds: 10));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final token = _token;
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      }
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
+      if (response.statusCode == 204) return const {};
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 401 && token != null) {
+        if (_token == token) _token = null;
+        throw const ApiError('unauthenticated');
+      }
+      final data = jsonDecode(text) as Json;
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        throw ApiError(data['code'] as String? ?? 'service_unavailable');
+      }
+      return data;
+    } on ApiError {
+      rethrow;
+    } on Exception {
+      throw const ApiError('service_unavailable');
+    } on TypeError {
+      throw const ApiError('service_unavailable');
+    }
+  }
+
+  @override
+  Future<Account> signIn(String email, String password) async {
+    final data = await _request(
+      'native/login',
+      body: {'email': email.trim(), 'password': password},
+    );
+    final token = data['token'];
+    if (token is! String || token.isEmpty) {
+      throw const ApiError('service_unavailable');
+    }
+    _token = token;
+    try {
+      return Account.fromJson(await _request('me'));
+    } on Object {
+      _token = null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Account> changeTemporaryPassword(String password) async {
+    await _request('change-password', body: {'password': password});
+    return Account.fromJson(await _request('me'));
+  }
+
+  @override
+  Future<Workspace> workspace(int id, {String? section, int page = 1}) async {
+    return Workspace.fromJson(
+      await _request(
+        'restaurants/$id',
+        query: section == null ? null : {'section': section, 'page': '$page'},
+      ),
+    );
+  }
+
+  Stream<void> workspaceChanges(int id) async* {
+    while (_token != null) {
+      try {
+        final request = await _client
+            .getUrl(
+              origin.replace(
+                path: '/api/auth/restaurants/$id',
+                queryParameters: {'watch': '1'},
+              ),
+            )
+            .timeout(const Duration(seconds: 10));
+        final token = _token;
+        if (token == null) {
+          request.abort();
+          return;
+        }
+        request.followRedirects = false;
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+        final response = await request.close().timeout(
+          const Duration(seconds: 10),
+        );
+        await response.drain<void>().timeout(const Duration(seconds: 35));
+        yield null;
+        if (response.statusCode == 200 &&
+            response.headers.contentType?.mimeType == 'text/event-stream') {
+          continue;
+        }
+      } on Exception {
+        yield null;
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
+
+  @override
+  Future<void> action(int id, String name, Json body) async {
+    await _request('restaurants/$id/actions/$name', body: body);
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await _request('logout', body: const {});
+    } finally {
+      _token = null;
+    }
+  }
+
+  @override
+  void close() => _client.close(force: true);
+}
+
+final class Account {
+  Account({
+    required this.name,
+    required this.mustChangePassword,
+    required this.restaurants,
+  });
+  factory Account.fromJson(Json json) {
+    final user = json['user'] as Json;
+    return Account(
+      name: user['name'] as String? ?? '',
+      mustChangePassword: user['mustChangePassword'] == true,
+      restaurants: (json['restaurants'] as List<Object?>)
+          .map((entry) => Restaurant.fromJson(entry as Json))
+          .toList(growable: false),
+    );
+  }
+  final String name;
+  final bool mustChangePassword;
+  final List<Restaurant> restaurants;
+}
+
+final class Restaurant {
+  const Restaurant({required this.id, required this.name, required this.role});
+  factory Restaurant.fromJson(Json json) => Restaurant(
+    id: int.parse(json['id'].toString()),
+    name: json['name'] as String,
+    role: json['role'] as String,
+  );
+  final int id;
+  final String name;
+  final String role;
+
+  String get roleLabel => switch (role) {
+    'owner' => 'Propriétaire',
+    'manager' => 'Responsable',
+    'floor' => 'Service en salle',
+    'kitchen' => 'Cuisine',
+    'inventory' => 'Gestion des stocks',
+    _ => role,
+  };
+
+  bool get isReadOnly => role == 'owner' || role == 'manager';
+  bool get canUpdateKitchen => role == 'kitchen';
+  bool get canServe => role == 'floor';
+  bool get canMoveStock => role == 'inventory';
+}
+
+final class Workspace {
+  Workspace({
+    required this.restaurant,
+    required this.sections,
+    required this.pagination,
+    this.options = const {},
+  });
+  factory Workspace.fromJson(Json json) => Workspace(
+    restaurant: Restaurant.fromJson(json['restaurant'] as Json),
+    sections: (json['sections'] as Json).map(
+      (key, value) => MapEntry(key, (value as List<Object?>).cast<Json>()),
+    ),
+    pagination: json['pagination'] as Json? ?? const {},
+    options: json['options'] as Json? ?? const {},
+  );
+  final Restaurant restaurant;
+  final Map<String, List<Json>> sections;
+  final Json pagination;
+  final Json options;
+
+  List<Json> choices(String key) =>
+      (options[key] as List<Object?>?)?.cast<Json>() ?? const [];
+}
