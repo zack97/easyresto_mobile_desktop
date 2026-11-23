@@ -26,6 +26,8 @@ class OrderDialog extends StatefulWidget {
     this.table,
     this.inline = false,
     this.showHeader = true,
+    this.darkMode = true,
+    this.onThemeChanged,
     this.onSubmit,
     this.onClose,
     super.key,
@@ -37,6 +39,8 @@ class OrderDialog extends StatefulWidget {
   final String? table;
   final bool inline;
   final bool showHeader;
+  final bool darkMode;
+  final ValueChanged<bool>? onThemeChanged;
   final ValueChanged<Json>? onSubmit;
   final VoidCallback? onClose;
 
@@ -57,7 +61,7 @@ String _categoryOf(Json item) {
   final normalized = name
       .toLowerCase()
       .replaceAll(RegExp('[éèêë]'), 'e')
-      .replaceAll('œ', 'oe');
+      .replaceAll('Å“', 'oe');
   if (RegExp(r'^(entree|starter|appetizer|hors.d.oeuvre)').hasMatch(normalized))
     return 'Entrées';
   if (RegExp(r'^(plat|main)').hasMatch(normalized)) return 'Plats';
@@ -188,22 +192,23 @@ class _OrderDialogState extends State<OrderDialog> {
   Widget build(BuildContext context) {
     final editing = widget.order != null;
     final baseTheme = Theme.of(context);
+    final dark = restoIsDark(context);
+    final textColor = restoTextColor(context);
     final theme = baseTheme.copyWith(
-      brightness: Brightness.dark,
+      brightness: baseTheme.brightness,
       colorScheme: baseTheme.colorScheme.copyWith(
-        brightness: Brightness.dark,
-        primary: const Color(0xff8cdbb4),
-        onPrimary: const Color(0xff12231d),
-        onSurface: const Color(0xfff2f6f3),
-        surface: const Color(0xff172821),
+        brightness: baseTheme.brightness,
+        primary: dark ? const Color(0xff8cdbb4) : restoGreen,
+        onPrimary: dark ? const Color(0xff12231d) : Colors.white,
+        onSurface: textColor,
+        surface: dark ? const Color(0xff172821) : const Color(0xfff9fbf6),
       ),
       textTheme: baseTheme.textTheme.apply(
-        bodyColor: const Color(0xfff2f6f3),
-        displayColor: const Color(0xfff2f6f3),
+        bodyColor: textColor,
+        displayColor: textColor,
       ),
     );
     final surface = RestoGlass(
-          dark: true,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 740;
@@ -302,6 +307,8 @@ class _OrderDialogState extends State<OrderDialog> {
   }
 
   Widget _posHeader({required bool wide, required bool editing}) {
+    final dark = restoIsDark(context);
+    final accent = restoAccentColor(context);
     final brand = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -313,7 +320,7 @@ class _OrderDialogState extends State<OrderDialog> {
           children: [
             const Text('EasyResto', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
             Text(editing ? 'Modifier le ticket' : 'Point de vente',
-                style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 11)),
+                style: TextStyle(color: restoMutedColor(context), fontSize: 11)),
           ],
         ),
       ],
@@ -324,27 +331,27 @@ class _OrderDialogState extends State<OrderDialog> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0x55283f35),
+          color: dark ? const Color(0x55283f35) : const Color(0xffe7f5f2),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0x668cdbb4)),
+          border: Border.all(color: dark ? const Color(0x668cdbb4) : const Color(0xffb7ddd5)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.table_restaurant_outlined, color: Color(0xffa4ddc1), size: 20),
+            Icon(Icons.table_restaurant_outlined, color: accent, size: 20),
             const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_tableArea, style: const TextStyle(fontSize: 11, color: Color(0xffc3d0c9))),
+                Text(_tableArea, style: TextStyle(fontSize: 11, color: restoMutedColor(context))),
                 Text(_tableName, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
               ],
             ),
             if (!editing) ...[
               const SizedBox(width: 8),
-              const Icon(Icons.swap_horiz, size: 19, color: Color(0xffa4ddc1)),
+              Icon(Icons.swap_horiz, size: 19, color: accent),
             ],
           ],
         ),
@@ -353,43 +360,26 @@ class _OrderDialogState extends State<OrderDialog> {
     final date = Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0x5516221d),
-        border: Border.all(color: const Color(0x558da99a)),
+        color: dark ? const Color(0x5516221d) : const Color(0xfff5f6f2),
+        border: Border.all(
+          color: dark ? const Color(0x558da99a) : const Color(0xffd7ded9),
+        ),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.schedule, size: 17, color: Color(0xffc3d0c9)),
+        Icon(Icons.schedule, size: 17, color: restoMutedColor(context)),
         const SizedBox(width: 7),
         Text(_dateLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
       ]),
-    );
-    final sale = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-      decoration: BoxDecoration(color: const Color(0xff773a9c), borderRadius: BorderRadius.circular(20)),
-      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.point_of_sale, color: Colors.white, size: 17),
-        SizedBox(width: 6),
-        Text('Vente', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-      ]),
-    );
-    final checkout = Tooltip(
-      message: 'Le paiement sera disponible quand l’encaissement sera configuré.',
-      child: OutlinedButton.icon(
-        onPressed: null,
-        icon: const Icon(Icons.point_of_sale, size: 18),
-        label: const Text('Encaissement'),
-        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-      ),
-    );
-    final settings = IconButton(
-      tooltip: 'Réglages à configurer',
-      onPressed: null,
-      icon: const Icon(Icons.settings_outlined),
     );
     final close = IconButton(
       tooltip: 'Fermer',
       onPressed: widget.inline ? widget.onClose : () => Navigator.pop(context),
       icon: const Icon(Icons.close),
+    );
+    final themeSelector = RestoThemeSelector(
+      darkMode: widget.darkMode,
+      onChanged: widget.onThemeChanged,
     );
     if (wide) {
       return Padding(
@@ -401,10 +391,7 @@ class _OrderDialogState extends State<OrderDialog> {
           const Spacer(),
           date,
           const SizedBox(width: 12),
-          sale,
-          const SizedBox(width: 8),
-          checkout,
-          settings,
+          themeSelector,
           close,
         ]),
       );
@@ -412,10 +399,10 @@ class _OrderDialogState extends State<OrderDialog> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
       child: Column(children: [
-        Row(children: [brand, const Spacer(), settings, close]),
+        Row(children: [brand, const Spacer(), themeSelector, close]),
         const SizedBox(height: 8),
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8,
-            children: [room, date, sale, checkout]),
+            children: [room, date]),
       ]),
     );
   }
@@ -461,6 +448,7 @@ class _OrderDialogState extends State<OrderDialog> {
   }
 
   Widget _tableOption(Json table) {
+    final dark = restoIsDark(context);
     final id = table['id'].toString();
     final selected = _table == id;
     final occupied = const {true, 1, '1'}.contains(table['occupied']);
@@ -470,14 +458,16 @@ class _OrderDialogState extends State<OrderDialog> {
       if (table.containsKey('occupied')) occupied ? 'Occupée' : 'Libre',
     ].join(' · ');
     return Card(
-      color: selected ? const Color(0xff29483a) : const Color(0xaa192923),
+      color: selected
+          ? (dark ? const Color(0xff29483a) : const Color(0xffd8e9df))
+          : restoPanelColor(context),
       child: ListTile(
         selected: selected,
         leading: Icon(
           id.isEmpty
               ? Icons.takeout_dining_outlined
               : Icons.table_restaurant_outlined,
-          color: const Color(0xffa4ddc1),
+          color: restoAccentColor(context),
         ),
         title: Text(
           table['name'].toString(),
@@ -485,7 +475,7 @@ class _OrderDialogState extends State<OrderDialog> {
         ),
         subtitle: info.isEmpty ? null : Text(info),
         trailing: selected
-            ? const Icon(Icons.check_circle, color: Color(0xffa4ddc1))
+            ? Icon(Icons.check_circle, color: restoAccentColor(context))
             : null,
         onTap: () => setState(() => _table = id),
       ),
@@ -493,6 +483,7 @@ class _OrderDialogState extends State<OrderDialog> {
   }
 
   Widget _menu() {
+    final dark = restoIsDark(context);
     final active =
         _category ??
         _catalog.entries
@@ -526,10 +517,11 @@ class _OrderDialogState extends State<OrderDialog> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(8, 12, 6, 12),
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(8, 0, 4, 10),
                   child: Text('MENU', style: TextStyle(
-                    color: Color(0xffa4ddc1), fontWeight: FontWeight.w900,
+                    color: dark ? const Color(0xffa4ddc1) : restoGreen,
+                    fontWeight: FontWeight.w900,
                     letterSpacing: 1.1, fontSize: 12,
                   )),
                 ),
@@ -539,7 +531,7 @@ class _OrderDialogState extends State<OrderDialog> {
                     child: Material(
       color: label == active
                           ? const Color(0xff235748)
-                          : const Color(0xaa25362f),
+                          : (dark ? const Color(0xaa25362f) : const Color(0xffedf3f0)),
                       borderRadius: BorderRadius.circular(13),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(13),
@@ -550,7 +542,9 @@ class _OrderDialogState extends State<OrderDialog> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(_categories[label] ?? Icons.restaurant_menu,
-                                  color: label == active ? const Color(0xffa4ddc1) : const Color(0xffc3d0c9)),
+                                  color: label == active
+                                      ? (dark ? const Color(0xffa4ddc1) : Colors.white)
+                                      : restoMutedColor(context)),
                               const SizedBox(height: 5),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -558,7 +552,9 @@ class _OrderDialogState extends State<OrderDialog> {
                                     textAlign: TextAlign.center,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: label == active ? Colors.white : const Color(0xffe4eee8),
+                                      color: label == active
+                                          ? Colors.white
+                                          : restoTextColor(context),
                                       fontSize: 11, fontWeight: FontWeight.w700,
                                     )),
                               ),
@@ -751,6 +747,7 @@ class _OrderDialogState extends State<OrderDialog> {
   );
 
   Widget _basket() {
+    final accent = restoAccentColor(context);
     final currency = widget.menu.firstOrNull?['currency']?.toString() ?? 'EUR';
     final total = _lines.values.fold<double>(
       0,
@@ -837,8 +834,8 @@ class _OrderDialogState extends State<OrderDialog> {
               ),
               Text(
                 _money(total, currency),
-                style: const TextStyle(
-                  color: const Color(0xffa4ddc1),
+                style: TextStyle(
+                  color: accent,
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),

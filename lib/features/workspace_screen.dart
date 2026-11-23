@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/easyresto_api.dart';
 import 'order_dialog.dart';
@@ -8,6 +10,7 @@ import 'resto_style.dart';
 
 const _sections = {
   'orders': ('Commandes', Icons.receipt_long_outlined),
+  'checkout': ('Encaissement', Icons.point_of_sale_outlined),
   'kitchen': ('Cuisine', Icons.soup_kitchen_outlined),
   'tables': ('Tables', Icons.table_restaurant_outlined),
   'reservations': ('Réservations', Icons.event_outlined),
@@ -16,6 +19,7 @@ const _sections = {
   'movements': ('Mouvements', Icons.swap_vert),
   'team': ('Équipe', Icons.group_outlined),
 };
+const _alertChannel = MethodChannel('com.easyresto/alerts');
 const _statuses = {
   'new': 'À préparer',
   'queued': 'À préparer',
@@ -27,6 +31,9 @@ const _statuses = {
   'seated': 'Installée',
 };
 String _value(Json row, String key) => row[key]?.toString() ?? '';
+double _number(Object? value) => double.tryParse(value?.toString() ?? '') ?? 0;
+String _money(double value, String currency) =>
+    '${value.toStringAsFixed(2).replaceAll('.', ',')} ${currency == 'EUR' ? '\u20ac' : currency}';
 
 class _FloorGridPainter extends CustomPainter {
   @override
@@ -116,6 +123,8 @@ class WorkspaceScreen extends StatefulWidget {
     required this.onSignOut,
     required this.onExpired,
     required this.signingOut,
+    this.darkMode = true,
+    this.onThemeChanged,
     super.key,
   });
   final EasyRestoApi api;
@@ -123,6 +132,8 @@ class WorkspaceScreen extends StatefulWidget {
   final VoidCallback onSignOut;
   final VoidCallback onExpired;
   final bool signingOut;
+  final bool darkMode;
+  final ValueChanged<bool>? onThemeChanged;
 
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
@@ -137,7 +148,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final restaurant = list.isEmpty ? null : list[_selected];
     final accountName = widget.account.name.trim();
     return Scaffold(
-      backgroundColor: const Color(0xff10201c),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: RestoBackdrop(
         child: SafeArea(
           child: Padding(
@@ -145,7 +156,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             child: restaurant == null
                 ? const Center(child: Text('Aucun etablissement associe a ce compte.'))
                 : RestoGlass(
-                    dark: true,
                     child: _RestaurantWorkspace(
                       key: ValueKey(restaurant.id),
                       restaurant: restaurant,
@@ -153,6 +163,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       onExpired: widget.onExpired,
                       accountName: accountName,
                       signingOut: widget.signingOut,
+                      darkMode: widget.darkMode,
+                      onThemeChanged: widget.onThemeChanged,
                       onSignOut: widget.onSignOut,
                       restaurants: list,
                       selectedRestaurant: _selected,
@@ -174,6 +186,8 @@ class _RestaurantWorkspace extends StatefulWidget {
     required this.onExpired,
     required this.accountName,
     required this.signingOut,
+    required this.darkMode,
+    required this.onThemeChanged,
     required this.onSignOut,
     required this.restaurants,
     required this.selectedRestaurant,
@@ -185,6 +199,8 @@ class _RestaurantWorkspace extends StatefulWidget {
   final VoidCallback onExpired;
   final String accountName;
   final bool signingOut;
+  final bool darkMode;
+  final ValueChanged<bool>? onThemeChanged;
   final VoidCallback onSignOut;
   final List<Restaurant> restaurants;
   final int selectedRestaurant;
@@ -207,6 +223,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
   String? _composerTable;
   DateTime _headerTime = DateTime.now();
   Timer? _headerClock;
+  final List<_WorkspaceAlert> _alerts = [];
+  int _unreadAlerts = 0;
 
   @override
   void initState() {
@@ -232,7 +250,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
 
   List<String> _visibleSections(Workspace workspace) {
     final allowed = switch (workspace.restaurant.role) {
-      'floor' => const {'orders', 'tables', 'reservations'},
+      'floor' => const {'orders', 'tables', 'reservations', 'checkout'},
       'kitchen' => const {'kitchen'},
       _ => null,
     };
@@ -269,6 +287,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         page: requestedPage,
       );
       if (!mounted || revision != _loadRevision) return;
+      if (background) _announceWorkspaceChanges(_workspace, workspace);
       final sections = _visibleSections(workspace);
       final preferred = switch (workspace.restaurant.role) {
         'kitchen' => 'kitchen',
@@ -311,7 +330,159 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
-  void _action(String name, Json body) => _load(
+  void _announceWorkspaceChanges(Workspace? previous, Workspace current) {
+    if (previous == null) return;
+    final notifications = <_WorkspaceAlert>[];
+    if (current.restaurant.role == 'kitchen') {
+      final oldLines = {
+        for (final item in previous.sections['kitchen'] ?? const <Json>[])
+          _value(item, 'id'): item,
+      };
+      final queuedByOrder = <String, List<String>>{};
+      for (final item in current.sections['kitchen'] ?? const <Json>[]) {
+        if (_value(item, 'status') != 'queued') continue;
+        final old = oldLines[_value(item, 'id')];
+        if (old == null || _value(old, 'status') != 'queued') {
+          queuedByOrder
+              .putIfAbsent(_value(item, 'number'), () => [])
+              .add(_value(item, 'name'));
+        }
+      }
+      for (final entry in queuedByOrder.entries) {
+        notifications.add(_WorkspaceAlert(
+          title: 'Nouvelle commande en cuisine',
+          detail: 'Commande #${entry.key} · ${entry.value.join(', ')}',
+          createdAt: DateTime.now(),
+        ));
+      }
+    } else {
+      final oldOrders = {
+        for (final order in previous.sections['orders'] ?? const <Json>[])
+          _value(order, 'number'): order,
+      };
+      for (final order in current.sections['orders'] ?? const <Json>[]) {
+        final number = _value(order, 'number');
+        final old = oldOrders[number];
+        final status = _value(order, 'status');
+        if (old == null && status == 'new') {
+          notifications.add(_WorkspaceAlert(
+            title: 'Nouvelle commande',
+            detail: 'Commande #$number · ${_value(order, 'tableName')}',
+            createdAt: DateTime.now(),
+          ));
+        } else if (old != null &&
+            _value(old, 'status') != 'ready' &&
+            status == 'ready') {
+          notifications.add(_WorkspaceAlert(
+            title: 'Commande prête à servir',
+            detail: 'Commande #$number · ${_value(order, 'tableName')}',
+            createdAt: DateTime.now(),
+          ));
+        }
+      }
+      final oldReservations = {
+        for (final reservation
+            in previous.sections['reservations'] ?? const <Json>[])
+          _value(reservation, 'id'): reservation,
+      };
+      for (final reservation
+          in current.sections['reservations'] ?? const <Json>[]) {
+        if (!oldReservations.containsKey(_value(reservation, 'id')) &&
+            _value(reservation, 'status') == 'booked') {
+          notifications.add(_WorkspaceAlert(
+            title: 'Nouvelle réservation',
+            detail:
+                '${_value(reservation, 'name')} · ${_value(reservation, 'tableName')}',
+            createdAt: DateTime.now(),
+          ));
+        }
+      }
+    }
+    if (notifications.isEmpty) return;
+    setState(() {
+      _alerts.insertAll(0, notifications);
+      if (_alerts.length > 30) _alerts.removeRange(30, _alerts.length);
+      _unreadAlerts += notifications.length;
+    });
+    unawaited(_ringNotification());
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(notifications.first.title),
+        duration: const Duration(seconds: 5),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _ringNotification() async {
+    final mobile = defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _alertChannel.invokeMethod<void>('ringIncoming');
+        for (var i = 0; i < 6; i++) {
+          await HapticFeedback.heavyImpact();
+          if (i < 5) {
+            await Future<void>.delayed(const Duration(milliseconds: 850));
+          }
+        }
+        return;
+      } on MissingPluginException {
+        // Keep the Flutter sound fallback for builds without the native channel.
+      } on PlatformException {
+        // Keep the Flutter sound fallback if the native tone cannot start.
+      }
+    }
+    for (var i = 0; i < 6; i++) {
+      await SystemSound.play(
+        mobile ? SystemSoundType.click : SystemSoundType.alert,
+      );
+      if (mobile) {
+        await HapticFeedback.heavyImpact();
+      }
+      if (i < 5) await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  void _showNotifications() {
+    setState(() => _unreadAlerts = 0);
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Notifications'),
+        content: SizedBox(
+          width: 420,
+          height: 360,
+          child: _alerts.isEmpty
+              ? const Center(child: Text('Aucune notification.'))
+              : ListView.separated(
+                  itemCount: _alerts.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final alert = _alerts[index];
+                    return ListTile(
+                      leading: const Icon(Icons.notifications_active_outlined),
+                      title: Text(alert.title),
+                      subtitle: Text(alert.detail),
+                      trailing: Text(
+                        '${alert.createdAt.hour.toString().padLeft(2, '0')}:${alert.createdAt.minute.toString().padLeft(2, '0')}',
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _action(String name, Json body, {String? refreshSection}) => _load(
+    section: refreshSection,
     mutation: () async {
       await widget.api.action(widget.restaurant.id, name, body);
       if (name == 'order') _pendingOrder = null;
@@ -330,6 +501,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         tables: workspace.choices('tables'),
         order: order,
         table: table,
+        darkMode: widget.darkMode,
+        onThemeChanged: widget.onThemeChanged,
       ),
     );
     if (!mounted || body == null) return;
@@ -506,6 +679,22 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                     if (section == 'tables') {
                       return _tablePlan(rows, workspace);
                     }
+                    if (section == 'checkout' && constraints.maxWidth >= 650) {
+                      return GridView.builder(
+                        key: ValueKey('$section:$_page'),
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 420,
+                              mainAxisExtent: 300,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                            ),
+                        itemCount: rows.length,
+                        itemBuilder: (_, index) =>
+                            _row(section, rows[index], workspace),
+                      );
+                    }
                     if (section == 'kitchen' && constraints.maxWidth >= 650) {
                       return GridView.builder(
                         key: ValueKey('$section:$_page'),
@@ -562,6 +751,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
             table: _composerTable,
             inline: true,
             showHeader: false,
+            darkMode: widget.darkMode,
+            onThemeChanged: widget.onThemeChanged,
             onClose: () => setState(() => _composerTable = null),
             onSubmit: (body) {
               setState(() {
@@ -594,6 +785,10 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     String section,
     bool wide,
   ) {
+    final dark = restoIsDark(context);
+    final primaryText = restoTextColor(context);
+    final mutedText = restoMutedColor(context);
+    final accent = restoAccentColor(context);
     final activeTable = _composerTable == null
         ? null
         : workspace.choices('tables')
@@ -605,8 +800,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     final brand = Row(mainAxisSize: MainAxisSize.min, children: [
       const RestoLogo(size: 38),
       const SizedBox(width: 9),
-      const Text('EasyResto', style: TextStyle(
-        color: Color(0xfff2f6f3), fontSize: 18, fontWeight: FontWeight.w900,
+      Text('EasyResto', style: TextStyle(
+        color: primaryText, fontSize: 18, fontWeight: FontWeight.w900,
       )),
     ]);
     final venue = widget.restaurants.length > 1
@@ -625,19 +820,19 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
           )
         : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(venueName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xfff2f6f3), fontWeight: FontWeight.w800)),
+                style: TextStyle(color: primaryText, fontWeight: FontWeight.w800)),
             Text(areaName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 11)),
+                style: TextStyle(color: mutedText, fontSize: 11)),
           ]);
     final tabs = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(children: [
-        for (final key in sections)
+        for (final key in sections.where((key) => key != 'checkout'))
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 6),
             child: ChoiceChip(
               avatar: Icon(_sections[key]!.$2, size: 17,
-              color: key == section ? const Color(0xff12231d) : const Color(0xffb8cec1)),
+                  color: key == section ? accent : mutedText),
               label: Text(_sections[key]!.$1),
               selected: key == section,
               onSelected: widget.signingOut || _busy
@@ -648,10 +843,13 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                       }
                       _load(section: key, page: 1);
                     },
-              selectedColor: const Color(0xffa4ddc1),
-              backgroundColor: const Color(0x552e4038),
+              selectedColor: Colors.transparent,
+              backgroundColor: Colors.transparent,
+              pressElevation: 0,
               labelStyle: TextStyle(
-                color: key == section ? const Color(0xff14231e) : const Color(0xffe4eee8),
+                color: key == section
+                    ? accent
+                    : primaryText,
                 fontWeight: FontWeight.w800,
               ),
               side: BorderSide.none,
@@ -663,60 +861,76 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     final dateChip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0x5516221d),
-        border: Border.all(color: const Color(0x558da99a)),
+        color: dark ? const Color(0x5516221d) : const Color(0xeef9fbf6),
+        border: Border.all(color: restoPanelBorder(context)),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.schedule, size: 17, color: Color(0xffc3d0c9)),
+        Icon(Icons.schedule, size: 17, color: mutedText),
         const SizedBox(width: 6),
-        Text(date, style: const TextStyle(color: Color(0xfff2f6f3), fontSize: 12, fontWeight: FontWeight.w700)),
+        Text(date, style: TextStyle(color: primaryText, fontSize: 12, fontWeight: FontWeight.w700)),
       ]),
     );
-    final mode = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(color: const Color(0xff773a9c), borderRadius: BorderRadius.circular(20)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.point_of_sale, size: 16, color: Colors.white),
-        const SizedBox(width: 5),
-        Text(workspace.restaurant.role == 'kitchen' ? 'Cuisine' : 'Vente',
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-      ]),
+    final checkout = sections.contains('checkout')
+        ? section == 'checkout'
+            ? FilledButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _load(section: 'orders', page: 1),
+                icon: const Icon(Icons.receipt_long_outlined, size: 17),
+                label: const Text('Encaissement'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: dark ? const Color(0xff14231e) : Colors.white,
+                  visualDensity: VisualDensity.compact,
+                ),
+              )
+            : OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _load(section: 'checkout', page: 1),
+                icon: const Icon(Icons.point_of_sale_outlined, size: 17),
+                label: const Text('Encaissement'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: primaryText,
+                  side: BorderSide(color: restoPanelBorder(context)),
+                  visualDensity: VisualDensity.compact,
+                ),
+              )
+        : const SizedBox.shrink();
+    final themeSelector = RestoThemeSelector(
+      darkMode: widget.darkMode,
+      onChanged: widget.onThemeChanged,
     );
-    final checkout = Tooltip(
-      message: 'Le paiement sera disponible quand l’encaissement sera configuré.',
-      child: OutlinedButton.icon(
-        onPressed: null,
-        icon: const Icon(Icons.point_of_sale, size: 17),
-        label: const Text('Encaissement'),
-        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+    final notificationButton = IconButton(
+      tooltip: 'Notifications',
+      onPressed: _showNotifications,
+      icon: Badge(
+        isLabelVisible: _unreadAlerts > 0,
+        label: Text('$_unreadAlerts'),
+        child: Icon(Icons.notifications_outlined, color: primaryText),
       ),
-    );
-    final settings = IconButton(
-      tooltip: 'Réglages à configurer',
-      onPressed: null,
-      icon: const Icon(Icons.settings_outlined, color: Color(0xffc3d0c9)),
     );
     final signOut = IconButton(
       tooltip: 'Se deconnecter',
       onPressed: widget.signingOut ? null : widget.onSignOut,
-      icon: const Icon(Icons.logout, color: Color(0xffe4eee8)),
+      icon: Icon(Icons.logout, color: primaryText),
     );
     final account = Text(widget.accountName.isEmpty ? workspace.restaurant.roleLabel : widget.accountName,
         maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Color(0xffd0ddd5), fontSize: 12, fontWeight: FontWeight.w700));
+        style: TextStyle(color: mutedText, fontSize: 12, fontWeight: FontWeight.w700));
     return Container(
       padding: EdgeInsets.symmetric(horizontal: wide ? 16 : 10, vertical: wide ? 10 : 8),
       decoration: BoxDecoration(
-        color: const Color(0xb812201c),
+        color: restoPanelColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x558da99a)),
+        border: Border.all(color: restoPanelBorder(context)),
       ),
       child: wide
           ? Row(children: [
               brand,
               const SizedBox(width: 16),
-            Container(width: 1, height: 34, color: const Color(0x558da99a)),
+            Container(width: 1, height: 34, color: restoPanelBorder(context)),
               const SizedBox(width: 12),
               ConstrainedBox(constraints: const BoxConstraints(maxWidth: 150), child: venue),
               const SizedBox(width: 12),
@@ -724,10 +938,9 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
               const SizedBox(width: 8),
               dateChip,
               const SizedBox(width: 8),
-              mode,
-              const SizedBox(width: 8),
               checkout,
-              settings,
+              notificationButton,
+              themeSelector,
               ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: account),
               signOut,
             ])
@@ -736,9 +949,13 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
               const SizedBox(height: 6),
               Row(children: [Expanded(child: venue), const SizedBox(width: 8), account]),
               const SizedBox(height: 6),
-              Row(children: [Expanded(child: tabs), const SizedBox(width: 6), mode]),
+              Align(alignment: Alignment.centerLeft, child: tabs),
               const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 4, children: [dateChip, checkout, settings]),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [dateChip, checkout, notificationButton, themeSelector],
+              ),
             ]),
     );
   }
@@ -760,11 +977,11 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
       children: [
         for (final entry in areas.entries)
           Card(
-            color: const Color(0xaa192923),
+            color: restoPanelColor(context),
             margin: const EdgeInsets.only(bottom: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
-              side: const BorderSide(color: Color(0x558da99a)),
+              side: BorderSide(color: restoPanelBorder(context)),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -774,12 +991,12 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                   child: Row(
                     children: [
-                      const Icon(Icons.meeting_room_outlined, color: Color(0xffa4ddc1)),
+                      Icon(Icons.meeting_room_outlined, color: restoAccentColor(context)),
                       const SizedBox(width: 9),
                       Expanded(child: Text(entry.key.isEmpty ? 'Salle' : entry.key,
-                          style: const TextStyle(color: Color(0xfff2f6f3), fontSize: 17, fontWeight: FontWeight.w800))),
+                          style: TextStyle(color: restoTextColor(context), fontSize: 17, fontWeight: FontWeight.w800))),
                       Text('${entry.value.where((t) => const {true, 1, '1'}.contains(t['occupied'])).length} / ${entry.value.length} occupées',
-                          style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 12, fontWeight: FontWeight.w700)),
+                          style: TextStyle(color: restoMutedColor(context), fontSize: 12, fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
@@ -845,11 +1062,14 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
   }
 
   Widget _floorTable(Json table, Workspace workspace, {double width = 116}) {
+    final dark = restoIsDark(context);
     final occupied = const {true, 1, '1'}.contains(table['occupied']);
     return SizedBox(
       width: width,
       child: Material(
-        color: occupied ? const Color(0xff392b1d) : const Color(0xff1b342c),
+        color: occupied
+            ? (dark ? const Color(0xff392b1d) : const Color(0xfffff0e2))
+            : (dark ? const Color(0xff1b342c) : const Color(0xffe8f6f5)),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -874,10 +1094,12 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                 ),
                 const SizedBox(height: 4),
                 Text(_value(table, 'name'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xfff2f6f3), fontWeight: FontWeight.w800)),
-                Text('${_value(table, 'seats')} places', style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 11)),
+                    style: TextStyle(color: restoTextColor(context), fontWeight: FontWeight.w800)),
+                Text('${_value(table, 'seats')} places', style: TextStyle(color: restoMutedColor(context), fontSize: 11)),
                 Text(occupied ? 'Occupée' : 'Libre', style: TextStyle(
-                    color: occupied ? const Color(0xffffca83) : const Color(0xffa4ddc1),
+                    color: occupied
+                        ? (dark ? const Color(0xffffca83) : const Color(0xffa45505))
+                        : restoAccentColor(context),
                     fontSize: 11, fontWeight: FontWeight.w900)),
               ],
             ),
@@ -887,17 +1109,150 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  Widget _checkoutTicket(Json order) {
+    final dark = restoIsDark(context);
+    final primaryText = restoTextColor(context);
+    final mutedText = restoMutedColor(context);
+    final accent = restoAccentColor(context);
+    final currency = _value(order, 'currency').isEmpty
+        ? 'EUR'
+        : _value(order, 'currency');
+    final items = (order['items'] as List<Object?>?)
+            ?.cast<Json>()
+            .where((item) => _value(item, 'status') != 'cancelled')
+            .toList() ??
+        const <Json>[];
+    final total = _number(order['total']);
+    return Card(
+      color: restoPanelColor(context),
+      margin: const EdgeInsets.all(6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: accent, width: 1.3),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.receipt_long, color: accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Ticket #${order['number']}',
+                    style: TextStyle(
+                      color: primaryText,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dark ? const Color(0x338cdbb4) : const Color(0xffe2f0e7),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    'À ENCAISSER',
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: .4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _value(order, 'tableName').isEmpty
+                  ? 'À emporter'
+                  : 'Table ${_value(order, 'tableName')}',
+              style: TextStyle(color: mutedText),
+            ),
+            Divider(height: 22, color: restoPanelBorder(context)),
+            SizedBox(
+              height: MediaQuery.sizeOf(context).width < 650 ? 120 : 150,
+              child: ListView.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 7),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final quantity = _number(item['quantity']);
+                  final unitPrice = _number(item['unitPrice']);
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${quantity.toStringAsFixed(0)} × ${_value(item, 'name')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: primaryText),
+                        ),
+                      ),
+                      Text(
+                        _money(quantity * unitPrice, currency),
+                        style: TextStyle(
+                          color: primaryText,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            Divider(height: 20, color: restoPanelBorder(context)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'TOTAL À PAYER',
+                    style: TextStyle(
+                      color: mutedText,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .5,
+                    ),
+                  ),
+                ),
+                Text(
+                  _money(total, currency),
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _row(String section, Json row, Workspace workspace) {
+    final dark = restoIsDark(context);
+    final primaryText = restoTextColor(context);
+    final mutedText = restoMutedColor(context);
     final restaurant = workspace.restaurant;
     final status = _value(row, 'status');
     final state = _statuses[status] ?? status;
     final title = switch (section) {
       'orders' => 'Commande #${row['number']}',
+      'checkout' => 'Ticket #${row['number']}',
       'kitchen' => '${row['quantity']} × ${row['name']}',
       _ => _value(row, 'name'),
     };
     final subtitle = switch (section) {
-      'orders' => _value(row, 'tableName').isEmpty
+      'orders' || 'checkout' => _value(row, 'tableName').isEmpty
           ? 'A emporter'
           : _value(row, 'tableName'),
       'kitchen' => [
@@ -932,7 +1287,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
             : () => _action('order-status', {
                 'order': row['number'],
                 'status': 'served',
-              }),
+              }, refreshSection: 'checkout'),
         icon: const Icon(Icons.check_circle_outline, size: 18),
         label: const Text('Servir'),
         style: FilledButton.styleFrom(
@@ -955,6 +1310,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
       ),
       _ => null,
     };
+    if (section == 'checkout') return _checkoutTicket(row);
     if (section == 'kitchen') {
       final preparing = status == 'preparing';
       final accent = switch (status) {
@@ -975,7 +1331,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         curve: Curves.easeOutCubic,
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          color: const Color(0xb51a2a24),
+          color: restoPanelColor(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: accent.withValues(alpha: .72)),
           boxShadow: const [
@@ -1003,8 +1359,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: const Color(0xfff2f6f3),
+                      style: TextStyle(
+                        color: primaryText,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                         height: 1.15,
@@ -1031,11 +1387,14 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
               ),
               const SizedBox(height: 9),
               Text(details, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 13)),
+                  style: TextStyle(color: mutedText, fontSize: 13)),
               if (note.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(note, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xffffcb83), fontSize: 12)),
+                    style: TextStyle(
+                      color: dark ? const Color(0xffffcb83) : const Color(0xff9a610d),
+                      fontSize: 12,
+                    )),
               ],
               const Spacer(),
               Align(
@@ -1081,7 +1440,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
           ? const Color(0xff241b08)
           : Colors.white;
       return Card(
-        color: const Color(0xb51a2a24),
+        color: restoPanelColor(context),
         margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
@@ -1099,8 +1458,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: const Color(0xfff2f6f3),
+                  style: TextStyle(
+                    color: primaryText,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1136,10 +1495,10 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
               : Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(subtitle,
-                      style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 13)),
+                      style: TextStyle(color: mutedText, fontSize: 13)),
                 ),
           trailing: action ??
-              const Icon(Icons.expand_more, color: Color(0xffc3d0c9)),
+              Icon(Icons.expand_more, color: mutedText),
           children: [
             if (_value(row, 'note').isNotEmpty)
               Align(
@@ -1149,11 +1508,13 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0x664c351d),
+                    color: dark ? const Color(0x664c351d) : const Color(0xfffff5e8),
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text('Note : ${_value(row, 'note')}',
-                      style: const TextStyle(color: Color(0xffffcb83))),
+                      style: TextStyle(
+                        color: dark ? const Color(0xffffcb83) : const Color(0xff8b570d),
+                      )),
                 ),
               ),
             for (final line in lines)
@@ -1162,14 +1523,14 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 title: Text(
                   '${line['quantity']} x ${line['name']}',
-                  style: const TextStyle(color: Color(0xfff2f6f3), fontWeight: FontWeight.w700),
+                  style: TextStyle(color: primaryText, fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
                   [
                     _statuses[_value(line, 'status')] ?? _value(line, 'status'),
                     _value(line, 'note'),
                   ].where((part) => part.isNotEmpty).join(' · '),
-                  style: const TextStyle(color: Color(0xffc3d0c9)),
+                  style: TextStyle(color: mutedText),
                 ),
                 trailing: editable && line['status'] != 'cancelled'
                     ? Row(
@@ -1307,4 +1668,16 @@ class _StockMovementState extends State<_StockMovement> {
       ],
     );
   }
+}
+
+class _WorkspaceAlert {
+  const _WorkspaceAlert({
+    required this.title,
+    required this.detail,
+    required this.createdAt,
+  });
+
+  final String title;
+  final String detail;
+  final DateTime createdAt;
 }

@@ -6,31 +6,62 @@ const restoGreen = Color(0xff235748);
 const restoTeal = Color(0xff079da4);
 const restoInk = Color(0xff172226);
 
+bool restoIsDark(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+Color restoTextColor(BuildContext context) => restoIsDark(context)
+    ? const Color(0xfff2f6f3)
+    : const Color(0xff172226);
+Color restoMutedColor(BuildContext context) => restoIsDark(context)
+    ? const Color(0xffc3d0c9)
+    : const Color(0xff65736e);
+Color restoPanelColor(BuildContext context) => restoIsDark(context)
+    ? const Color(0xb51a2a24)
+    : const Color(0xeef9fbf6);
+Color restoPanelBorder(BuildContext context) => restoIsDark(context)
+    ? const Color(0x558da99a)
+    : const Color(0xffd9ded5);
+Color restoAccentColor(BuildContext context) => restoIsDark(context)
+    ? const Color(0xffa4ddc1)
+    : const Color(0xff235748);
+
 class RestoBackdrop extends StatelessWidget {
   const RestoBackdrop({required this.child, super.key});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      Image.asset(
-        'assets/espace-restaurant-japonais.webp',
-        fit: BoxFit.cover,
-        excludeFromSemantics: true,
-      ),
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xd9102521), Color(0x88182d28), Color(0xc8132723)],
+  Widget build(BuildContext context) {
+    final dark = restoIsDark(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          'assets/espace-restaurant-japonais.webp',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: dark
+                  ? const [
+                      Color(0xd9102521),
+                      Color(0x88182d28),
+                      Color(0xc8132723),
+                    ]
+                  : const [
+                      Color(0xcdf3f5ef),
+                      Color(0xaaf4f6f1),
+                      Color(0xd9eef2e8),
+                    ],
+            ),
           ),
         ),
-      ),
-      child,
-    ],
-  );
+        child,
+      ],
+    );
+  }
 }
 
 class RestoLogo extends StatelessWidget {
@@ -49,15 +80,57 @@ class RestoLogo extends StatelessWidget {
   );
 }
 
+class RestoThemeSelector extends StatelessWidget {
+  const RestoThemeSelector({
+    required this.darkMode,
+    required this.onChanged,
+    super.key,
+  });
+
+  final bool darkMode;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<bool>(
+    tooltip: 'Choisir le thème',
+    initialValue: darkMode,
+    onSelected: onChanged,
+    icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+    itemBuilder: (context) => [
+      const PopupMenuItem(
+        value: false,
+        child: Row(
+          children: [
+            Icon(Icons.light_mode_outlined),
+            SizedBox(width: 10),
+            Text('Thème clair'),
+          ],
+        ),
+      ),
+      const PopupMenuItem(
+        value: true,
+        child: Row(
+          children: [
+            Icon(Icons.dark_mode_outlined),
+            SizedBox(width: 10),
+            Text('Thème sombre'),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class RestoGlass extends StatelessWidget {
-  const RestoGlass({required this.child, this.dark = false, super.key});
+  const RestoGlass({required this.child, this.dark, super.key});
   final Widget child;
-  final bool dark;
+  final bool? dark;
 
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context);
-    final glassTheme = dark
+    final isDark = dark ?? base.brightness == Brightness.dark;
+    final glassTheme = isDark
         ? base.copyWith(
             brightness: Brightness.dark,
             colorScheme: base.colorScheme.copyWith(
@@ -102,10 +175,10 @@ class RestoGlass extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: dark ? const Color(0xb812201c) : const Color(0xedf9fbf6),
+            color: isDark ? const Color(0xb812201c) : const Color(0xedf9fbf6),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: dark ? const Color(0x66d6ede0) : const Color(0xbfffffff),
+              color: isDark ? const Color(0x66d6ede0) : const Color(0xbfffffff),
             ),
           ),
           child: Theme(data: glassTheme, child: child),

@@ -20,7 +20,45 @@ class EasyRestoApp extends StatefulWidget {
 class _EasyRestoAppState extends State<EasyRestoApp> {
   Account? _account;
   bool _busy = false;
+  bool _darkMode = true;
   String? _error;
+
+  ThemeData _theme(bool dark) {
+    final brightness = dark ? Brightness.dark : Brightness.light;
+    return ThemeData(
+      brightness: brightness,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: restoTeal,
+        brightness: brightness,
+        primary: dark ? const Color(0xff8cdbb4) : restoGreen,
+        onPrimary: dark ? const Color(0xff12231d) : Colors.white,
+        onSurface: dark ? const Color(0xfff2f6f3) : restoInk,
+        surface: dark ? const Color(0xff172821) : const Color(0xfff9fbf6),
+      ),
+      scaffoldBackgroundColor:
+          dark ? const Color(0xff10201c) : const Color(0xffeeeae2),
+      cardTheme: CardThemeData(
+        color: dark ? const Color(0xb51a2a24) : Colors.white,
+        elevation: 1,
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: dark ? const Color(0x38121d19) : const Color(0xccffffff),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: dark ? const Color(0x558ca99a) : const Color(0xffb8c9bd),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(minimumSize: const Size(44, 46)),
+      ),
+    );
+  }
 
   Future<void> _authenticate(Future<Account> Function() request) async {
     setState(() {
@@ -82,34 +120,9 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'EasyResto',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: restoTeal,
-          primary: restoTeal,
-          onSurface: restoInk,
-        ),
-        scaffoldBackgroundColor: const Color(0xfff1f3f6),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 1,
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationThemeData(
-          filled: true,
-          fillColor: const Color(0xccffffff),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xffb8c9bd)),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(minimumSize: const Size(44, 46)),
-        ),
-      ),
+      theme: _theme(false),
+      darkTheme: _theme(true),
+      themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
       home: account == null || account.mustChangePassword
           ? SessionScreen(
               key: ValueKey(account?.mustChangePassword),
@@ -122,6 +135,8 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
                 () => widget.api.changeTemporaryPassword(password),
               ),
               onSignOut: _signOut,
+              darkMode: _darkMode,
+              onThemeChanged: (value) => setState(() => _darkMode = value),
             )
           : WorkspaceScreen(
               api: widget.api,
@@ -129,6 +144,8 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
               onSignOut: _signOut,
               onExpired: _expire,
               signingOut: _busy,
+              darkMode: _darkMode,
+              onThemeChanged: (value) => setState(() => _darkMode = value),
             ),
     );
   }

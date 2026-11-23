@@ -10,6 +10,8 @@ class SessionScreen extends StatefulWidget {
     required this.onLogin,
     required this.onChange,
     required this.onSignOut,
+    this.darkMode = true,
+    this.onThemeChanged,
     super.key,
   });
 
@@ -19,6 +21,8 @@ class SessionScreen extends StatefulWidget {
   final Future<void> Function(String email, String password) onLogin;
   final Future<void> Function(String password) onChange;
   final Future<void> Function() onSignOut;
+  final bool darkMode;
+  final ValueChanged<bool>? onThemeChanged;
 
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -51,10 +55,11 @@ class _SessionScreenState extends State<SessionScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textColor = restoTextColor(context);
+    final mutedColor = restoMutedColor(context);
     final change = widget.changeRequired;
     final showForm = change || _showLogin;
     final login = RestoGlass(
-      dark: true,
       child: Padding(
         padding: const EdgeInsets.all(28),
         child: Form(
@@ -66,22 +71,27 @@ class _SessionScreenState extends State<SessionScreen> {
                 const RestoLogo(size: 42),
                 const SizedBox(width: 12),
                 Text('EasyResto', style: theme.textTheme.titleLarge?.copyWith(
-                  color: const Color(0xfff2f6f3), fontWeight: FontWeight.w900,
+                  color: textColor, fontWeight: FontWeight.w900,
                 )),
+                const Spacer(),
+                RestoThemeSelector(
+                  darkMode: widget.darkMode,
+                  onChanged: widget.onThemeChanged,
+                ),
               ]),              const SizedBox(height: 24),
               Text(
                 change ? 'Choisissez votre mot de passe' : 'Connexion',
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: const Color(0xfff2f6f3),
+                  color: textColor,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               if (!change)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
                     'Connectez-vous pour acceder a votre espace EasyResto.',
-                    style: TextStyle(color: Color(0xffc3d0c9)),
+                    style: TextStyle(color: mutedColor),
                   ),
                 ),
               if (change)
@@ -170,7 +180,7 @@ class _SessionScreenState extends State<SessionScreen> {
       ),
     );
     return Scaffold(
-      backgroundColor: const Color(0xff10201c),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: RestoBackdrop(
         child: SafeArea(
           child: LayoutBuilder(
