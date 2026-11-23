@@ -25,7 +25,7 @@ class SessionScreen extends StatefulWidget {
 }
 
 class _SessionScreenState extends State<SessionScreen> {
-  late bool _showLogin = widget.error != null;
+  late bool _showLogin = true;
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -54,6 +54,7 @@ class _SessionScreenState extends State<SessionScreen> {
     final change = widget.changeRequired;
     final showForm = change || _showLogin;
     final login = RestoGlass(
+      dark: true,
       child: Padding(
         padding: const EdgeInsets.all(28),
         child: Form(
@@ -61,26 +62,28 @@ class _SessionScreenState extends State<SessionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  if (!change)
-                    IconButton(
-                      tooltip: 'Retour à l’accueil',
-                      onPressed: widget.busy
-                          ? null
-                          : () => setState(() => _showLogin = false),
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                  const RestoLogo(size: 36),
-                  const SizedBox(width: 10),
-                  Text('EasyResto', style: theme.textTheme.titleLarge),
-                ],
-              ),
-              const SizedBox(height: 24),
+              Row(children: [
+                const RestoLogo(size: 42),
+                const SizedBox(width: 12),
+                Text('EasyResto', style: theme.textTheme.titleLarge?.copyWith(
+                  color: const Color(0xfff2f6f3), fontWeight: FontWeight.w900,
+                )),
+              ]),              const SizedBox(height: 24),
               Text(
                 change ? 'Choisissez votre mot de passe' : 'Connexion',
-                style: theme.textTheme.headlineSmall,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: const Color(0xfff2f6f3),
+                  fontWeight: FontWeight.w800,
+                ),
               ),
+              if (!change)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Connectez-vous pour acceder a votre espace EasyResto.',
+                    style: TextStyle(color: Color(0xffc3d0c9)),
+                  ),
+                ),
               if (change)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -167,6 +170,7 @@ class _SessionScreenState extends State<SessionScreen> {
       ),
     );
     return Scaffold(
+      backgroundColor: const Color(0xff10201c),
       body: RestoBackdrop(
         child: SafeArea(
           child: LayoutBuilder(
@@ -181,13 +185,16 @@ class _SessionScreenState extends State<SessionScreen> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: wide ? 1040 : 460),
+                    constraints: BoxConstraints(maxWidth: wide ? 1080 : 460),
                     child: wide && showForm
                         ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                            // The row sits inside a vertical scroll view, which
+                            // gives it unbounded height. Stretching children on
+                            // that axis leaves their render boxes without size.
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(child: welcome),
-                              const SizedBox(width: 24),
+                              const SizedBox(width: 20),
                               Expanded(child: login),
                             ],
                           )
@@ -201,8 +208,7 @@ class _SessionScreenState extends State<SessionScreen> {
           ),
         ),
       ),
-    );
-  }
+    );  }
 }
 
 class _WelcomePanel extends StatelessWidget {
@@ -210,64 +216,110 @@ class _WelcomePanel extends StatelessWidget {
   final VoidCallback? onLogin;
 
   @override
-  Widget build(BuildContext context) => RestoGlass(
-    dark: true,
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(24),
+    child: Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff079da4), Color(0xff087985), Color(0xff075c70)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(color: Color(0x220c5960), blurRadius: 28, offset: Offset(0, 14)),
+        ],
+      ),
+      child: Stack(
         children: [
-          const RestoLogo(size: 70),
-          const SizedBox(height: 24),
-          Text(
-            'EasyResto',
-            style: Theme.of(context).textTheme.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.6,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Votre espace de service',
-            style: TextStyle(color: Color(0xffdcece2), fontSize: 19),
-          ),
-          const SizedBox(height: 22),
-          const Wrap(
-            spacing: 18,
-            runSpacing: 12,
-            children: [
-              _WelcomeFeature(
-                icon: Icons.table_restaurant_outlined,
-                text: 'Salle',
-              ),
-              _WelcomeFeature(
-                icon: Icons.receipt_long_outlined,
-                text: 'Commandes',
-              ),
-              _WelcomeFeature(
-                icon: Icons.soup_kitchen_outlined,
-                text: 'Cuisine',
-              ),
-            ],
-          ),
-          if (onLogin != null) ...[
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onLogin,
-                icon: const Icon(Icons.arrow_forward),
-                label: const Text('Accéder à mon espace'),
+          Positioned(
+            right: -54,
+            top: -62,
+            child: Container(
+              width: 230,
+              height: 230,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: .08),
               ),
             ),
-          ],
+          ),
+          Positioned(
+            right: 82,
+            bottom: -112,
+            child: Container(
+              width: 210,
+              height: 210,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: .12), width: 28),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(34),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const RestoLogo(size: 64),
+                const SizedBox(height: 28),
+                const Text(
+                  'VOTRE RESTAURANT,\nBIEN ORGANISE.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    letterSpacing: 1.8,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'EasyResto',
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.6,
+                    height: 1,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'La salle, les commandes et la cuisine reunies dans un seul espace.',
+                  style: TextStyle(color: Color(0xffe2f7f5), fontSize: 17, height: 1.45),
+                ),
+                const SizedBox(height: 28),
+                const Wrap(
+                  spacing: 18,
+                  runSpacing: 14,
+                  children: [
+                    _WelcomeFeature(icon: Icons.table_restaurant_outlined, text: 'Salle'),
+                    _WelcomeFeature(icon: Icons.receipt_long_outlined, text: 'Commandes'),
+                    _WelcomeFeature(icon: Icons.soup_kitchen_outlined, text: 'Cuisine'),
+                  ],
+                ),
+                if (onLogin != null) ...[
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: onLogin,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xff087f88),
+                      ),
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text('Acceder a mon espace'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     ),
   );
 }
-
 class _WelcomeFeature extends StatelessWidget {
   const _WelcomeFeature({required this.icon, required this.text});
   final IconData icon;
@@ -277,7 +329,7 @@ class _WelcomeFeature extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 19, color: const Color(0xffa8ccb9)),
+      Icon(icon, size: 19, color: Colors.white),
       const SizedBox(width: 6),
       Text(text, style: const TextStyle(color: Colors.white)),
     ],

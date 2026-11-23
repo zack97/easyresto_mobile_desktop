@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,10 @@ class OrderDialog extends StatefulWidget {
     required this.tables,
     this.order,
     this.table,
+    this.inline = false,
+    this.showHeader = true,
+    this.onSubmit,
+    this.onClose,
     super.key,
   });
 
@@ -30,6 +35,10 @@ class OrderDialog extends StatefulWidget {
   final List<Json> tables;
   final Json? order;
   final String? table;
+  final bool inline;
+  final bool showHeader;
+  final ValueChanged<Json>? onSubmit;
+  final VoidCallback? onClose;
 
   @override
   State<OrderDialog> createState() => _OrderDialogState();
@@ -84,13 +93,24 @@ class _OrderDialogState extends State<OrderDialog> {
   bool _reviewing = false;
   String? _category;
   String _note = '';
+  DateTime _now = DateTime.now();
+  Timer? _clockTimer;
 
   @override
   void initState() {
     super.initState();
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
     for (final item in widget.menu) {
       _catalog.putIfAbsent(_categoryOf(item), () => []).add(item);
     }
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
   }
 
   String get _tableName =>
@@ -100,6 +120,22 @@ class _OrderDialogState extends State<OrderDialog> {
                   .firstOrNull?['name'])
           ?.toString() ??
       'À emporter';
+
+  String get _tableArea => widget.tables
+      .where((row) => row['id'].toString() == _table)
+      .firstOrNull?['area']
+      ?.toString() ??
+      'Salle';
+
+  String get _dateLabel {
+    const months = [
+      'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
+      'Juil', 'Aout', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final hour = _now.hour.toString().padLeft(2, '0');
+    final minute = _now.minute.toString().padLeft(2, '0');
+    return '${_now.day} ${months[_now.month - 1]} ${_now.year}  |  $hour:$minute';
+  }
 
   double _price(Json item) => double.tryParse(item['price'].toString()) ?? 0;
   String _money(double amount, String currency) =>
@@ -133,27 +169,41 @@ class _OrderDialogState extends State<OrderDialog> {
 
   void _send() {
     if (_lines.isEmpty) return;
-    Navigator.pop(context, <String, Object?>{
+    final body = <String, Object?>{
       if (widget.order == null) ...{
         'table': _table,
         'requestId': orderRequestId(),
         'note': _note.trim(),
       },
       'items': [for (final line in _lines.values) line.toJson()],
-    });
+    };
+    if (widget.inline) {
+      widget.onSubmit?.call(body);
+    } else {
+      Navigator.pop(context, body);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final editing = widget.order != null;
-    final theme = Theme.of(context);
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      child: SizedBox(
-        width: 1000,
-        height: 700,
-        child: RestoGlass(
+    final baseTheme = Theme.of(context);
+    final theme = baseTheme.copyWith(
+      brightness: Brightness.dark,
+      colorScheme: baseTheme.colorScheme.copyWith(
+        brightness: Brightness.dark,
+        primary: const Color(0xff8cdbb4),
+        onPrimary: const Color(0xff12231d),
+        onSurface: const Color(0xfff2f6f3),
+        surface: const Color(0xff172821),
+      ),
+      textTheme: baseTheme.textTheme.apply(
+        bodyColor: const Color(0xfff2f6f3),
+        displayColor: const Color(0xfff2f6f3),
+      ),
+    );
+    final surface = RestoGlass(
+          dark: true,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 740;
@@ -161,65 +211,10 @@ class _OrderDialogState extends State<OrderDialog> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                    child: Row(
-                      children: [
-                        const RestoLogo(size: 36),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            editing
-                                ? 'Ajouter des articles'
-                                : 'Nouvelle commande',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Fermer',
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  if (!_choosingTable)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.table_restaurant_outlined,
-                            color: restoGreen,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _tableName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          if (!editing)
-                            TextButton(
-                              onPressed: () => setState(() {
-                                _choosingTable = true;
-                                _reviewing = false;
-                              }),
-                              child: const Text('Modifier la table'),
-                            ),
-                        ],
-                      ),
-                    ),
+                  if (widget.showHeader) ...[
+                    _posHeader(wide: wide, editing: editing),
+                    const Divider(height: 1),
+                  ],
                   Expanded(
                     child: _choosingTable
                         ? _tablePicker(wide)
@@ -286,8 +281,142 @@ class _OrderDialogState extends State<OrderDialog> {
               );
             },
           ),
+        );
+    return Theme(
+      data: theme,
+      child: widget.inline
+          ? SizedBox.expand(child: surface)
+          : Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 14,
+              ),
+              child: SizedBox(
+                width: min(1000.0, MediaQuery.sizeOf(context).width - 24),
+                height: min(700.0, MediaQuery.sizeOf(context).height - 28),
+                child: surface,
+              ),
+            ),
+    );
+  }
+
+  Widget _posHeader({required bool wide, required bool editing}) {
+    final brand = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const RestoLogo(size: 38),
+        const SizedBox(width: 9),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('EasyResto', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+            Text(editing ? 'Modifier le ticket' : 'Point de vente',
+                style: const TextStyle(color: Color(0xffc3d0c9), fontSize: 11)),
+          ],
+        ),
+      ],
+    );
+    final room = InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: editing ? null : () => setState(() => _choosingTable = true),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0x55283f35),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x668cdbb4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.table_restaurant_outlined, color: Color(0xffa4ddc1), size: 20),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_tableArea, style: const TextStyle(fontSize: 11, color: Color(0xffc3d0c9))),
+                Text(_tableName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              ],
+            ),
+            if (!editing) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.swap_horiz, size: 19, color: Color(0xffa4ddc1)),
+            ],
+          ],
         ),
       ),
+    );
+    final date = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0x5516221d),
+        border: Border.all(color: const Color(0x558da99a)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.schedule, size: 17, color: Color(0xffc3d0c9)),
+        const SizedBox(width: 7),
+        Text(_dateLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      ]),
+    );
+    final sale = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      decoration: BoxDecoration(color: const Color(0xff773a9c), borderRadius: BorderRadius.circular(20)),
+      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.point_of_sale, color: Colors.white, size: 17),
+        SizedBox(width: 6),
+        Text('Vente', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+      ]),
+    );
+    final checkout = Tooltip(
+      message: 'Le paiement sera disponible quand l’encaissement sera configuré.',
+      child: OutlinedButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.point_of_sale, size: 18),
+        label: const Text('Encaissement'),
+        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+      ),
+    );
+    final settings = IconButton(
+      tooltip: 'Réglages à configurer',
+      onPressed: null,
+      icon: const Icon(Icons.settings_outlined),
+    );
+    final close = IconButton(
+      tooltip: 'Fermer',
+      onPressed: widget.inline ? widget.onClose : () => Navigator.pop(context),
+      icon: const Icon(Icons.close),
+    );
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+        child: Row(children: [
+          brand,
+          const SizedBox(width: 16),
+          room,
+          const Spacer(),
+          date,
+          const SizedBox(width: 12),
+          sale,
+          const SizedBox(width: 8),
+          checkout,
+          settings,
+          close,
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+      child: Column(children: [
+        Row(children: [brand, const Spacer(), settings, close]),
+        const SizedBox(height: 8),
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8,
+            children: [room, date, sale, checkout]),
+      ]),
     );
   }
 
@@ -341,14 +470,14 @@ class _OrderDialogState extends State<OrderDialog> {
       if (table.containsKey('occupied')) occupied ? 'Occupée' : 'Libre',
     ].join(' · ');
     return Card(
-      color: selected ? const Color(0xffd8e9df) : const Color(0xbfffffff),
+      color: selected ? const Color(0xff29483a) : const Color(0xaa192923),
       child: ListTile(
         selected: selected,
         leading: Icon(
           id.isEmpty
               ? Icons.takeout_dining_outlined
               : Icons.table_restaurant_outlined,
-          color: restoGreen,
+          color: const Color(0xffa4ddc1),
         ),
         title: Text(
           table['name'].toString(),
@@ -356,7 +485,7 @@ class _OrderDialogState extends State<OrderDialog> {
         ),
         subtitle: info.isEmpty ? null : Text(info),
         trailing: selected
-            ? const Icon(Icons.check_circle, color: restoGreen)
+            ? const Icon(Icons.check_circle, color: Color(0xffa4ddc1))
             : null,
         onTap: () => setState(() => _table = id),
       ),
@@ -372,8 +501,83 @@ class _OrderDialogState extends State<OrderDialog> {
             ?.key ??
         'Plats';
     final items = _catalog[active] ?? const [];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final grid = items.isEmpty
+        ? const Center(child: Text('Aucun article disponible dans cette categorie.'))
+        : GridView.builder(
+            key: ValueKey(active),
+            padding: const EdgeInsets.all(12),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: wide ? 3 : 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.35,
+            ),
+            itemCount: items.length,
+            itemBuilder: (context, index) =>
+                _productTile(items[index], index, active),
+          );
+
+    if (wide) {
+      return Row(
+        children: [
+          SizedBox(
+            width: 112,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(8, 12, 6, 12),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(8, 0, 4, 10),
+                  child: Text('MENU', style: TextStyle(
+                    color: Color(0xffa4ddc1), fontWeight: FontWeight.w900,
+                    letterSpacing: 1.1, fontSize: 12,
+                  )),
+                ),
+                for (final label in _catalog.keys)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+      color: label == active
+                          ? const Color(0xff235748)
+                          : const Color(0xaa25362f),
+                      borderRadius: BorderRadius.circular(13),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () => setState(() => _category = label),
+                        child: SizedBox(
+                          height: 78,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(_categories[label] ?? Icons.restaurant_menu,
+                                  color: label == active ? const Color(0xffa4ddc1) : const Color(0xffc3d0c9)),
+                              const SizedBox(height: 5),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: Text(label, maxLines: 2,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: label == active ? Colors.white : const Color(0xffe4eee8),
+                                      fontSize: 11, fontWeight: FontWeight.w700,
+                                    )),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: grid),
+        ],
+      );
+    }
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -384,10 +588,8 @@ class _OrderDialogState extends State<OrderDialog> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
                   child: ChoiceChip(
-                    avatar: Icon(
-                      _categories[label] ?? Icons.restaurant_menu,
-                      size: 17,
-                    ),
+                    avatar: Icon(_categories[label] ?? Icons.restaurant_menu,
+                        size: 17),
                     label: Text(label),
                     selected: label == active,
                     onSelected: (_) => setState(() => _category = label),
@@ -396,51 +598,134 @@ class _OrderDialogState extends State<OrderDialog> {
             ],
           ),
         ),
-        Expanded(
-          child: items.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(12),
+        Expanded(child: grid),
+      ],
+    );
+  }
+  Widget _productTile(Json item, int index, String category) {
+    const colors = [
+      Color(0xff1769c2),
+      Color(0xff743bb2),
+      Color(0xffdf4c1e),
+      Color(0xffbd2834),
+      Color(0xff27844a),
+      Color(0xff087f88),
+      Color(0xff384fb5),
+      Color(0xffa63d72),
+    ];
+    final id = item['id'].toString();
+    final quantity = _lines[id]?.quantity ?? 0;
+    final color = colors[index % colors.length];
+    final description = item['description']?.toString().trim() ?? '';
+    return AnimatedScale(
+      scale: quantity > 0 ? 1 : .985,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      child: Material(
+        color: color,
+        elevation: quantity > 0 ? 8 : 3,
+        shadowColor: color.withValues(alpha: .38),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: quantity >= 65535 || (quantity == 0 && _lines.length >= 50)
+              ? null
+              : () => _increment(item),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -18,
+                bottom: -30,
+                child: Icon(
+                  _categories[category] ?? Icons.restaurant,
+                  size: 112,
+                  color: Colors.white.withValues(alpha: .08),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          item['name'].toString(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.12,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (description.isNotEmpty)
+                      Text(
+                        description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .82),
+                          fontSize: 10,
+                        ),
+                      ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _money(
+                              _price(item),
+                              item['currency']?.toString() ?? 'EUR',
+                            ),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.add_circle_outline,
+                          color: Colors.white,
+                          size: 19,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (quantity > 0)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                     child: Text(
-                      'Aucun article disponible dans cette catégorie.',
-                      textAlign: TextAlign.center,
+                      'x $quantity',
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                )
-              : ListView.builder(
-                  key: ValueKey(active),
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    final id = item['id'].toString();
-                    final quantity = _lines[id]?.quantity ?? 0;
-                    final currency = item['currency']?.toString() ?? 'EUR';
-                    return Card(
-                      child: ListTile(
-                        title: Text(
-                          item['name'].toString(),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          [
-                            if (item['description']
-                                case final String description
-                                when description.trim().isNotEmpty)
-                              description,
-                            if (item['allergens'] case final String allergens
-                                when allergens.trim().isNotEmpty)
-                              'Allergènes · $allergens',
-                            _money(_price(item), currency),
-                          ].join('\n'),
-                        ),
-                        trailing: _quantityControls(item, quantity),
-                      ),
-                    );
-                  },
                 ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 
@@ -475,11 +760,29 @@ class _OrderDialogState extends State<OrderDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(
-            'Votre commande',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xff235748),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text('N° com.', style: TextStyle(
+                    color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800,
+                  )),
+                ),
+                Text(
+                  widget.order?['number']?.toString() ?? 'NOUVELLE',
+                  style: const TextStyle(
+                    color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900,
+                    letterSpacing: .6,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -535,7 +838,7 @@ class _OrderDialogState extends State<OrderDialog> {
               Text(
                 _money(total, currency),
                 style: const TextStyle(
-                  color: restoGreen,
+                  color: const Color(0xffa4ddc1),
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),

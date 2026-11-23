@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 const restoGreen = Color(0xff235748);
+const restoTeal = Color(0xff079da4);
 const restoInk = Color(0xff172226);
 
 class RestoBackdrop extends StatelessWidget {
@@ -23,7 +24,7 @@ class RestoBackdrop extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xcc102521), Color(0x55182d28), Color(0x99132723)],
+            colors: [Color(0xd9102521), Color(0x88182d28), Color(0xc8132723)],
           ),
         ),
       ),
@@ -54,20 +55,62 @@ class RestoGlass extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: dark ? const Color(0x99122924) : const Color(0xedf9fbf6),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: dark ? const Color(0x66d6ede0) : const Color(0xbfffffff),
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final glassTheme = dark
+        ? base.copyWith(
+            brightness: Brightness.dark,
+            colorScheme: base.colorScheme.copyWith(
+              brightness: Brightness.dark,
+              primary: const Color(0xff8cdbb4),
+              onPrimary: const Color(0xff12231d),
+              onSurface: const Color(0xfff2f6f3),
+              surface: const Color(0xff172821),
+              surfaceContainer: const Color(0xff20332b),
+              surfaceContainerLow: const Color(0xff1b2c25),
+              surfaceContainerHigh: const Color(0xff263b32),
+              onSurfaceVariant: const Color(0xffc3d0c9),
+            ),
+            cardTheme: base.cardTheme.copyWith(
+              color: const Color(0xb51a2a24),
+              elevation: 2,
+            ),
+            inputDecorationTheme: base.inputDecorationTheme.copyWith(
+              filled: true,
+              fillColor: const Color(0x38121d19),
+              labelStyle: const TextStyle(color: Color(0xffc3d0c9)),
+              hintStyle: const TextStyle(color: Color(0xffa8b8af)),
+              prefixIconColor: const Color(0xffa8ccb9),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0x558ca99a)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xff8cdbb4), width: 1.5),
+              ),
+            ),
+            textTheme: base.textTheme.apply(
+              bodyColor: const Color(0xfff2f6f3),
+              displayColor: const Color(0xfff2f6f3),
+            ),
+          )
+        : base;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xb812201c) : const Color(0xedf9fbf6),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: dark ? const Color(0x66d6ede0) : const Color(0xbfffffff),
+            ),
           ),
+          child: Theme(data: glassTheme, child: child),
         ),
-        child: child,
       ),
-    ),
-  );
+    );
+  }
 }

@@ -237,10 +237,10 @@ final class Restaurant {
     _ => role,
   };
 
-  bool get isReadOnly => role == 'owner' || role == 'manager';
-  bool get canUpdateKitchen => role == 'kitchen';
-  bool get canServe => role == 'floor';
-  bool get canMoveStock => role == 'inventory';
+  bool get canManage => role == 'owner' || role == 'manager';
+  bool get canUpdateKitchen => role == 'kitchen' || canManage;
+  bool get canServe => role == 'floor' || canManage;
+  bool get canMoveStock => role == 'inventory' || canManage;
 }
 
 final class Workspace {

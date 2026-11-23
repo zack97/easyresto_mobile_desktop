@@ -84,14 +84,14 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
       title: 'EasyResto',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: restoGreen,
-          primary: restoGreen,
+          seedColor: restoTeal,
+          primary: restoTeal,
           onSurface: restoInk,
         ),
-        scaffoldBackgroundColor: const Color(0xffeeeae2),
+        scaffoldBackgroundColor: const Color(0xfff1f3f6),
         cardTheme: CardThemeData(
-          color: const Color(0xcfffffff),
-          elevation: 0,
+          color: Colors.white,
+          elevation: 1,
           margin: const EdgeInsets.symmetric(vertical: 4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
