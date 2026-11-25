@@ -800,7 +800,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     final brand = Row(mainAxisSize: MainAxisSize.min, children: [
       const RestoLogo(size: 38),
       const SizedBox(width: 9),
-      Text('EasyResto', style: TextStyle(
+      Text('EasyRestos', style: TextStyle(
         color: primaryText, fontSize: 18, fontWeight: FontWeight.w900,
       )),
     ]);

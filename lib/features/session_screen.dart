@@ -70,7 +70,7 @@ class _SessionScreenState extends State<SessionScreen> {
               Row(children: [
                 const RestoLogo(size: 42),
                 const SizedBox(width: 12),
-                Text('EasyResto', style: theme.textTheme.titleLarge?.copyWith(
+                Text('EasyRestos', style: theme.textTheme.titleLarge?.copyWith(
                   color: textColor, fontWeight: FontWeight.w900,
                 )),
                 const Spacer(),
@@ -90,7 +90,7 @@ class _SessionScreenState extends State<SessionScreen> {
                 Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
-                    'Connectez-vous pour acceder a votre espace EasyResto.',
+                    'Connectez-vous pour acceder a votre espace EasyRestos.',
                     style: TextStyle(color: mutedColor),
                   ),
                 ),
@@ -284,7 +284,7 @@ class _WelcomePanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'EasyResto',
+                  'EasyRestos',
                   style: Theme.of(context).textTheme.displaySmall?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,

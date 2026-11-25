@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="EasyResto"
+        android:label="EasyRestos"
         android:name="${applicationName}"
         android:icon="@drawable/easyresto_icon">
         <activity

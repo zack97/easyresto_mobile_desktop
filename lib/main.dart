@@ -119,7 +119,7 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
     final account = _account;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'EasyResto',
+      title: 'EasyRestos',
       theme: _theme(false),
       darkTheme: _theme(true),
       themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,

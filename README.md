@@ -1,6 +1,6 @@
-# EasyResto Android et Windows
+# EasyRestos Android et Windows
 
-Cette application Flutter partage l’API Express et les données MySQL d’EasyResto avec le frontend web.
+Cette application Flutter partage l’API Express et les données MySQL d’EasyRestos avec le frontend web.
 
 | Dossier | Contenu |
 | --- | --- |

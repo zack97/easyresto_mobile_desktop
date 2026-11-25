@@ -20,7 +20,7 @@ final class ApiError implements Exception {
     'forbidden' => 'Votre rôle ne permet pas cette action.',
     'conflict' => 'Les données ont changé. Actualisez et réessayez.',
     'too_many_attempts' => 'Trop de tentatives. Réessayez plus tard.',
-    _ => 'EasyResto est momentanément indisponible.',
+    _ => 'EasyRestos est momentanément indisponible.',
   };
 }
 

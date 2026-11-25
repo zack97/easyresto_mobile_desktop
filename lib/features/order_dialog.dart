@@ -318,7 +318,7 @@ class _OrderDialogState extends State<OrderDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('EasyResto', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+            const Text('EasyRestos', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
             Text(editing ? 'Modifier le ticket' : 'Point de vente',
                 style: TextStyle(color: restoMutedColor(context), fontSize: 11)),
           ],
