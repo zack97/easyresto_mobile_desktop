@@ -70,7 +70,7 @@ class _SessionScreenState extends State<SessionScreen> {
               Row(children: [
                 const RestoLogo(size: 42),
                 const SizedBox(width: 12),
-                Text('EasyRestos', style: theme.textTheme.titleLarge?.copyWith(
+                RestoBrandText(style: theme.textTheme.titleLarge?.copyWith(
                   color: textColor, fontWeight: FontWeight.w900,
                 )),
                 const Spacer(),
@@ -283,15 +283,12 @@ class _WelcomePanel extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Text(
-                  'EasyRestos',
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.6,
-                    height: 1,
-                  ),
-                ),
+                RestoBrandText(style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1.6,
+                  height: 1,
+                )),
                 const SizedBox(height: 12),
                 const Text(
                   'La salle, les commandes et la cuisine reunies dans un seul espace.',
