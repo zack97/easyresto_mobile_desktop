@@ -20,3 +20,7 @@ flutter:
   assets:
     - assets/espace-restaurant-japonais.webp
     - assets/easyresto-logo.png
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf

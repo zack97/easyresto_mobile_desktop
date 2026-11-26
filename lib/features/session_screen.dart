@@ -274,7 +274,7 @@ class _WelcomePanel extends StatelessWidget {
                 const RestoLogo(size: 64),
                 const SizedBox(height: 28),
                 const Text(
-                  'VOTRE RESTAURANT,\nBIEN ORGANISE.',
+                  'VOTRE RESTAURANT,\nEN PARFAITE HARMONIE.',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 13,

@@ -87,7 +87,12 @@ class RestoBrandText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = style ?? Theme.of(context).textTheme.titleMedium ?? const TextStyle();
+    final base = (style ?? Theme.of(context).textTheme.titleMedium ?? const TextStyle())
+        .copyWith(
+          fontFamily: 'Manrope',
+          fontWeight: FontWeight.w800,
+          fontStyle: FontStyle.italic,
+        );
     return Text.rich(TextSpan(
       style: base,
       children: [
