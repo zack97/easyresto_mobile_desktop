@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 const restoGreen = Color(0xff235748);
 const restoTeal = Color(0xff079da4);
 const restoInk = Color(0xff172226);
+const restoBrandBlue = Color(0xff167fea);
 
 bool restoIsDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -78,6 +79,23 @@ class RestoLogo extends StatelessWidget {
       excludeFromSemantics: true,
     ),
   );
+}
+
+class RestoBrandText extends StatelessWidget {
+  const RestoBrandText({this.style, super.key});
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = style ?? Theme.of(context).textTheme.titleMedium ?? const TextStyle();
+    return Text.rich(TextSpan(
+      style: base,
+      children: [
+        TextSpan(text: 'Easy', style: base.copyWith(color: restoTextColor(context))),
+        TextSpan(text: 'Restos', style: base.copyWith(color: restoBrandBlue)),
+      ],
+    ));
+  }
 }
 
 class RestoThemeSelector extends StatelessWidget {
