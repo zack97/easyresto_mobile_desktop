@@ -97,7 +97,16 @@ class RestoBrandText extends StatelessWidget {
       style: base,
       children: [
         TextSpan(text: 'Easy', style: base.copyWith(color: restoTextColor(context))),
-        TextSpan(text: 'Restos', style: base.copyWith(color: restoBrandBlue)),
+        TextSpan(
+          text: 'Restos',
+          style: base.copyWith(
+            color: restoBrandBlue,
+            fontFamily: 'Lobster',
+            fontWeight: FontWeight.w400,
+            fontStyle: FontStyle.normal,
+            fontSize: (base.fontSize ?? 16) * 1.1,
+          ),
+        ),
       ],
     ));
   }
