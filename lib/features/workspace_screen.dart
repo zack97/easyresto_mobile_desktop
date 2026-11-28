@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart' as pdf;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../core/easyresto_api.dart';
 import 'order_dialog.dart';
@@ -10,7 +13,7 @@ import 'resto_style.dart';
 
 const _sections = {
   'orders': ('Commandes', Icons.receipt_long_outlined),
-  'checkout': ('Encaissement', Icons.point_of_sale_outlined),
+  'checkout': ('Additions', Icons.receipt_long_outlined),
   'kitchen': ('Cuisine', Icons.soup_kitchen_outlined),
   'tables': ('Tables', Icons.table_restaurant_outlined),
   'reservations': ('Réservations', Icons.event_outlined),
@@ -489,6 +492,99 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     },
   );
 
+  Future<void> _printCheckoutTicket(Json order) async {
+    final items = (order['items'] as List<Object?>?)
+            ?.cast<Json>()
+            .where((item) => _value(item, 'status') != 'cancelled')
+            .toList() ??
+        const <Json>[];
+    final currency = _value(order, 'currency').isEmpty
+        ? 'EUR'
+        : _value(order, 'currency');
+    final number = order['number'].toString();
+    final version = _number(order['version']).toInt();
+    final issuedAt = version > 0
+        ? DateTime.fromMillisecondsSinceEpoch(version * 1000, isUtc: true).toLocal()
+        : DateTime.now();
+    final timestamp = '${issuedAt.year.toString().padLeft(4, '0')}-'
+        '${issuedAt.month.toString().padLeft(2, '0')}-'
+        '${issuedAt.day.toString().padLeft(2, '0')}  '
+        '${issuedAt.hour.toString().padLeft(2, '0')}:'
+        '${issuedAt.minute.toString().padLeft(2, '0')}';
+    final format = pdf.PdfPageFormat(
+      80 * pdf.PdfPageFormat.mm,
+      (105 + items.length * 9) * pdf.PdfPageFormat.mm,
+      marginAll: 4 * pdf.PdfPageFormat.mm,
+    );
+    final document = pw.Document();
+    document.addPage(pw.Page(
+      pageFormat: format,
+      build: (_) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Center(child: pw.Text(widget.restaurant.name,
+              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold))),
+          pw.SizedBox(height: 4),
+          pw.Center(child: pw.Text('ADDITION PROVISOIRE',
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+          pw.Center(child: pw.Text('Document non fiscal',
+              style: const pw.TextStyle(fontSize: 8))),
+          pw.Center(child: pw.Text('ADD-${number.padLeft(6, '0')}',
+              style: const pw.TextStyle(fontSize: 8))),
+          pw.SizedBox(height: 7),
+          pw.Text('Date : $timestamp', style: const pw.TextStyle(fontSize: 8)),
+          pw.Text(_value(order, 'tableName').isEmpty
+              ? 'Table : A emporter'
+              : 'Table : ${_value(order, 'tableName')}',
+              style: const pw.TextStyle(fontSize: 8)),
+          pw.Divider(),
+          for (final item in items)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 2),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(child: pw.Text(
+                    '${_number(item['quantity']).toStringAsFixed(0)} x ${_value(item, 'name')}',
+                    style: const pw.TextStyle(fontSize: 8),
+                  )),
+                  pw.Text(_money(
+                    _number(item['quantity']) * _number(item['unitPrice']),
+                    currency,
+                  ), style: const pw.TextStyle(fontSize: 8)),
+                ],
+              ),
+            ),
+          pw.Divider(),
+          pw.Row(children: [
+            pw.Expanded(child: pw.Text('TOTAL TVAC',
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+            pw.Text(_money(_number(order['total']), currency),
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          ]),
+          pw.SizedBox(height: 9),
+          pw.Center(child: pw.Text('Merci pour votre visite !',
+              style: const pw.TextStyle(fontSize: 8))),
+          pw.Center(child: pw.Text('Powered by EASYRESTOS',
+              style: const pw.TextStyle(fontSize: 7))),
+        ],
+      ),
+    ));
+    try {
+      await Printing.layoutPdf(
+        name: 'ADD-${number.padLeft(6, '0')}',
+        format: format,
+        onLayout: (_) => document.save(),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir l’impression.')),
+        );
+      }
+    }
+  }
+
   Future<void> _compose(
     Workspace workspace, {
     Json? order,
@@ -686,7 +782,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
                               maxCrossAxisExtent: 420,
-                              mainAxisExtent: 300,
+                              mainAxisExtent: 440,
                               crossAxisSpacing: 12,
                               mainAxisSpacing: 12,
                             ),
@@ -878,7 +974,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                     ? null
                     : () => _load(section: 'orders', page: 1),
                 icon: const Icon(Icons.receipt_long_outlined, size: 17),
-                label: const Text('Encaissement'),
+                label: const Text('Additions'),
                 style: FilledButton.styleFrom(
                   backgroundColor: accent,
                   foregroundColor: dark ? const Color(0xff14231e) : Colors.white,
@@ -890,7 +986,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                     ? null
                     : () => _load(section: 'checkout', page: 1),
                 icon: const Icon(Icons.point_of_sale_outlined, size: 17),
-                label: const Text('Encaissement'),
+                label: const Text('Additions'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: primaryText,
                   side: BorderSide(color: restoPanelBorder(context)),
@@ -1159,7 +1255,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: Text(
-                    'À ENCAISSER',
+                    'NON FISCAL',
                     style: TextStyle(
                       color: accent,
                       fontSize: 11,
@@ -1177,6 +1273,13 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   : 'Table ${_value(order, 'tableName')}',
               style: TextStyle(color: mutedText),
             ),
+            const SizedBox(height: 4),
+            Text(
+              'ADDITION PROVISOIRE · ADD-${order['number'].toString().padLeft(6, '0')}',
+              style: TextStyle(color: mutedText, fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 2),
+            Text('Document non fiscal', style: TextStyle(color: mutedText, fontSize: 11)),
             Divider(height: 22, color: restoPanelBorder(context)),
             SizedBox(
               height: MediaQuery.sizeOf(context).width < 650 ? 120 : 150,
@@ -1231,6 +1334,12 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _printCheckoutTicket(order),
+              icon: const Icon(Icons.print_outlined, size: 18),
+              label: const Text('Imprimer l’addition'),
             ),
           ],
         ),
