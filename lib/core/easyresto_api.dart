@@ -18,10 +18,16 @@ final class ApiError implements Exception {
     'restaurant_suspended' => 'Cet établissement est suspendu.',
     'restaurant_pending_approval' => 'Cet établissement attend la validation du super administrateur.',
     'restaurant_rejected' => 'L’accès de cet établissement a été refusé. Contactez EasyRestos.',
-    'subscription_inactive' => 'The subscription is inactive. Contact the restaurant owner.',
+    'subscription_inactive' => 'L’abonnement est inactif. Contactez le propriétaire.',
     'restaurant_not_found' => 'Vous n’avez plus accès à cet établissement.',
     'forbidden' => 'Votre rôle ne permet pas cette action.',
     'conflict' => 'Les données ont changé. Actualisez et réessayez.',
+    'duplicate' => 'Ce nom est déjà utilisé dans cet établissement.',
+    'service_extension_required' => 'Cette fonction n’est pas disponible pour cet établissement.',
+    'order_payment_schema_required' => 'Le serveur doit être mis à jour pour enregistrer le mode de paiement.',
+    'payment_confirmation_required' => 'Confirmez l’encaissement avant d’envoyer la commande.',
+    'order_total_changed' => 'Le montant de la commande a changé. Vérifiez le règlement avant de recréer la commande.',
+    'order_already_paid' => 'Cette commande a déjà été réglée.',
     'too_many_attempts' => 'Trop de tentatives. Réessayez plus tard.',
     _ => 'EasyRestos est momentanément indisponible.',
   };
@@ -51,7 +57,7 @@ abstract interface class EasyRestoApi {
   Future<Account> signIn(String email, String password);
   Future<Account> changeTemporaryPassword(String password);
   Future<Workspace> workspace(int id, {String? section, int page = 1});
-  Future<void> action(int id, String name, Json body);
+  Future<Json> action(int id, String name, Json body);
   Future<void> signOut();
   void close();
 }
@@ -182,9 +188,8 @@ final class HttpEasyRestoApi implements EasyRestoApi {
   }
 
   @override
-  Future<void> action(int id, String name, Json body) async {
-    await _request('restaurants/$id/actions/$name', body: body);
-  }
+  Future<Json> action(int id, String name, Json body) =>
+      _request('restaurants/$id/actions/$name', body: body);
 
   @override
   Future<void> signOut() async {

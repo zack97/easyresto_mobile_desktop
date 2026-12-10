@@ -6,6 +6,12 @@ import 'package:flutter/material.dart';
 import '../core/easyresto_api.dart';
 import 'resto_style.dart';
 
+const orderPaymentMethods = {
+  'counter': 'Paiement après le service',
+  'card': 'Paiement par carte',
+  'cash': 'Paiement en espèces',
+};
+
 String orderRequestId() {
   final random = Random.secure();
   final bytes = List.generate(16, (_) => random.nextInt(256));
@@ -147,6 +153,13 @@ class _OrderDialogState extends State<OrderDialog> {
 
   int get _count => _lines.values.fold(0, (sum, line) => sum + line.quantity);
 
+  String get _currency => widget.menu.firstOrNull?['currency']?.toString() ?? 'EUR';
+
+  int get _totalCents => _lines.values.fold(
+    0,
+    (sum, line) => sum + (_price(line.item) * 100).round() * line.quantity,
+  );
+
   void _increment(Json item) {
     final id = item['id'].toString();
     setState(() {
@@ -171,13 +184,23 @@ class _OrderDialogState extends State<OrderDialog> {
     });
   }
 
-  void _send() {
+  Future<void> _send() async {
     if (_lines.isEmpty) return;
+    String? paymentMethod;
+    final totalCents = _totalCents;
+    if (widget.order == null) {
+      paymentMethod = await _choosePayment(totalCents);
+      if (!mounted || paymentMethod == null) return;
+    }
     final body = <String, Object?>{
       if (widget.order == null) ...{
         'table': _table,
         'requestId': orderRequestId(),
         'note': _note.trim(),
+        'paymentMethod': paymentMethod,
+        if (paymentMethod == 'card') 'paymentConfirmed': true,
+        'expectedTotalCents': totalCents,
+        'currency': _currency,
       },
       'items': [for (final line in _lines.values) line.toJson()],
     };
@@ -186,6 +209,56 @@ class _OrderDialogState extends State<OrderDialog> {
     } else {
       Navigator.pop(context, body);
     }
+  }
+
+  Future<String?> _choosePayment(int totalCents) {
+    final deferredPayment = _table?.isNotEmpty == true
+        ? 'Après le service, le client peut présenter son ticket au comptoir ou régler à table.'
+        : 'Le client pourra régler au comptoir en présentant son ticket.';
+    var method = 'counter';
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          scrollable: true,
+          title: const Text('Mode de règlement'),
+          content: RadioGroup<String>(
+            groupValue: method,
+            onChanged: (value) {
+              if (value != null) update(() => method = value);
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Total de la commande : ${_money(totalCents / 100, _currency)}'),
+                for (final option in ['counter', 'card'])
+                  RadioListTile<String>(
+                    value: option,
+                    title: Text(orderPaymentMethods[option]!),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                Text(method == 'card'
+                    ? 'Après le paiement sur votre terminal, validez pour envoyer la commande en cuisine.'
+                    : deferredPayment),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Retour'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, method),
+              child: Text(method == 'card'
+                  ? 'Valider la carte et envoyer'
+                  : 'Envoyer en cuisine'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -267,14 +340,14 @@ class _OrderDialogState extends State<OrderDialog> {
                                       : () => setState(() => _reviewing = true),
                                   icon: Icon(
                                     wide || review
-                                        ? Icons.send_outlined
+                                        ? editing ? Icons.send_outlined : Icons.point_of_sale_outlined
                                         : Icons.shopping_basket_outlined,
                                   ),
                                   label: Text(
                                     wide || review
                                         ? editing
                                               ? 'Ajouter à la commande'
-                                              : 'Envoyer en cuisine'
+                                              : 'Choisir le paiement'
                                         : 'Votre commande · $_count',
                                   ),
                                 ),
@@ -748,11 +821,7 @@ class _OrderDialogState extends State<OrderDialog> {
 
   Widget _basket() {
     final accent = restoAccentColor(context);
-    final currency = widget.menu.firstOrNull?['currency']?.toString() ?? 'EUR';
-    final total = _lines.values.fold<double>(
-      0,
-      (sum, line) => sum + _price(line.item) * line.quantity,
-    );
+    final currency = _currency;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -833,7 +902,7 @@ class _OrderDialogState extends State<OrderDialog> {
                 style: TextStyle(fontWeight: FontWeight.w800),
               ),
               Text(
-                _money(total, currency),
+                _money(_totalCents / 100, currency),
                 style: TextStyle(
                   color: accent,
                   fontSize: 18,
