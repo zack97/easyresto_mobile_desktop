@@ -1,3 +1,5 @@
+/// Navigation : Connexion native et choix de langue ou de theme.
+
 import 'package:flutter/material.dart';
 
 import 'resto_style.dart';
@@ -28,6 +30,7 @@ class SessionScreen extends StatefulWidget {
   final ValueChanged<bool> onThemeChanged;
   final ValueChanged<String> onLanguageChanged;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<SessionScreen> createState() => _SessionScreenState();
 }
@@ -42,8 +45,10 @@ class _SessionScreenState extends State<SessionScreen> {
   bool _showConfirmation = false;
 
   bool get _english => widget.language == 'en';
+  /// _text : regroupe le traitement de _text dans ce flux.
   String _text(String french, String english) => _english ? english : french;
 
+  /// _submit : regroupe le traitement de _submit dans ce flux.
   Future<void> _submit() async {
     if (widget.busy || !_form.currentState!.validate()) return;
     if (widget.changeRequired) {
@@ -53,6 +58,7 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  /// _selectMenu : regroupe le traitement de _selectMenu dans ce flux.
   void _selectMenu(String value) {
     switch (value) {
       case 'fr':
@@ -65,6 +71,7 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  /// Libere les ressources et ecouteurs detenus par le composant.
   @override
   void dispose() {
     _email.dispose();
@@ -73,6 +80,7 @@ class _SessionScreenState extends State<SessionScreen> {
     super.dispose();
   }
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -454,6 +462,7 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
+  /// _menuChoice : regroupe le traitement de _menuChoice dans ce flux.
   Widget _menuChoice(String label, bool selected) => Row(
     children: [
       Icon(selected ? Icons.check_rounded : Icons.circle_outlined, size: 18),

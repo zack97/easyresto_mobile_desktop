@@ -1,3 +1,5 @@
+/// Navigation : Poste restaurant natif : commandes, cuisine, salle, stocks et equipe.
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +14,7 @@ import 'order_dialog.dart';
 import 'resto_style.dart';
 import 'workspace_forms.dart';
 
+/// Navigation principale et libelles des sections accessibles selon le role.
 const _sections = {
   'orders': ('Commandes', Icons.receipt_long_outlined),
   'checkout': ('Additions', Icons.receipt_long_outlined),
@@ -41,6 +44,7 @@ String _money(double value, String currency) =>
     '${value.toStringAsFixed(2).replaceAll('.', ',')} ${currency == 'EUR' ? '\u20ac' : currency}';
 
 class _FloorGridPainter extends CustomPainter {
+  /// Dessine cette representation sur le canvas.
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -54,6 +58,7 @@ class _FloorGridPainter extends CustomPainter {
     }
   }
 
+  /// shouldRepaint : compare les parametres visuels pour savoir si le canvas doit etre redessine.
   @override
   bool shouldRepaint(covariant _FloorGridPainter oldDelegate) => false;
 }
@@ -62,6 +67,7 @@ class _IsometricTablePainter extends CustomPainter {
   const _IsometricTablePainter({required this.occupied});
   final bool occupied;
 
+  /// Dessine cette representation sur le canvas.
   @override
   void paint(Canvas canvas, Size size) {
     final top = Path()
@@ -114,11 +120,13 @@ class _IsometricTablePainter extends CustomPainter {
     );
   }
 
+  /// shouldRepaint : compare les parametres visuels pour savoir si le canvas doit etre redessine.
   @override
   bool shouldRepaint(covariant _IsometricTablePainter oldDelegate) =>
       oldDelegate.occupied != occupied;
 }
 
+/// Choix de letablissement puis affichage de son espace de travail.
 class WorkspaceScreen extends StatefulWidget {
   const WorkspaceScreen({
     required this.api,
@@ -138,6 +146,7 @@ class WorkspaceScreen extends StatefulWidget {
   final bool darkMode;
   final ValueChanged<bool>? onThemeChanged;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
 }
@@ -145,6 +154,7 @@ class WorkspaceScreen extends StatefulWidget {
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
   int _selected = 0;
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final list = widget.account.restaurants;
@@ -222,10 +232,12 @@ class _RestaurantWorkspace extends StatefulWidget {
   final int selectedRestaurant;
   final ValueChanged<int> onRestaurantSelected;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<_RestaurantWorkspace> createState() => _RestaurantWorkspaceState();
 }
 
+/// Charge les donnees, relaie les actions metier et construit les vues natives.
 class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
   Workspace? _workspace;
   String? _section;
@@ -247,6 +259,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
   final List<_WorkspaceAlert> _alerts = [];
   int _unreadAlerts = 0;
 
+  /// Initialise les donnees et abonnements du composant.
   @override
   void initState() {
     super.initState();
@@ -262,6 +275,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// Libere les ressources et ecouteurs detenus par le composant.
   @override
   void dispose() {
     _headerClock?.cancel();
@@ -269,6 +283,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     super.dispose();
   }
 
+  /// _visibleSections : regroupe le traitement de _visibleSections dans ce flux.
   List<String> _visibleSections(Workspace workspace) {
     final allowed = switch (workspace.restaurant.role) {
       'owner' || 'manager' => const {
@@ -301,6 +316,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         .toList();
   }
 
+  // Charge les donnees des sections et traite les erreurs de session ou d acces.
   Future<bool> _load({
     String? section,
     int? page,
@@ -378,6 +394,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     return mutationApplied;
   }
 
+  /// _announceWorkspaceChanges : regroupe le traitement de _announceWorkspaceChanges dans ce flux.
   void _announceWorkspaceChanges(Workspace? previous, Workspace current) {
     if (previous == null) return;
     final notifications = <_WorkspaceAlert>[];
@@ -470,6 +487,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _ringNotification : regroupe le traitement de _ringNotification dans ce flux.
   Future<void> _ringNotification() async {
     final mobile =
         defaultTargetPlatform == TargetPlatform.android ||
@@ -501,6 +519,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// _showNotifications : regroupe le traitement de _showNotifications dans ce flux.
   void _showNotifications() {
     setState(() => _unreadAlerts = 0);
     showDialog<void>(
@@ -538,6 +557,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  // Relie une action de l interface a l API puis recharge la section concernee.
   Future<bool> _action(String name, Json body, {String? refreshSection}) =>
       _load(
         section: refreshSection,
@@ -546,6 +566,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         },
       );
 
+  /// _sendPendingOrder : regroupe le traitement de _sendPendingOrder dans ce flux.
   Future<void> _sendPendingOrder(Json body) async {
     final deferred = body['paymentMethod'] == 'counter';
     Json? receipt;
@@ -577,6 +598,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     await _printCheckoutTicket(order);
   }
 
+  /// _edit : regroupe le traitement de _edit dans ce flux.
   Future<void> _edit(String action, Workspace workspace, [Json? row]) async {
     final edit = workspaceEdit(action, workspace, row);
     await showDialog<void>(
@@ -605,6 +627,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _editAreas : regroupe le traitement de _editAreas dans ce flux.
   Future<void> _editAreas(Workspace workspace) async {
     final rows = workspace.choices('areas');
     final selected = await showDialog<int>(
@@ -628,10 +651,12 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     await _edit('area', workspace, selected == -1 ? null : rows[selected]);
   }
 
+  /// _confirmAction : regroupe le traitement de _confirmAction dans ce flux.
   Future<void> _confirmAction(String question, String action, Json body) async {
     if (await _confirm(question) && mounted) await _action(action, body);
   }
 
+  /// _printCheckoutTicket : regroupe le traitement de _printCheckoutTicket dans ce flux.
   Future<void> _printCheckoutTicket(Json order) async {
     final items =
         (order['items'] as List<Object?>?)
@@ -804,6 +829,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// _compose : regroupe le traitement de _compose dans ce flux.
   Future<void> _compose(
     Workspace workspace, {
     Json? order,
@@ -830,11 +856,13 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// _orderVersion : regroupe le traitement de _orderVersion dans ce flux.
   Json _orderVersion(Json order) => {
     'order': order['number'],
     'version': order['version'],
   };
 
+  /// _confirm : regroupe le traitement de _confirm dans ce flux.
   Future<bool> _confirm(String message) async =>
       await showDialog<bool>(
         context: context,
@@ -854,6 +882,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
       ) ??
       false;
 
+  /// _cancelOrder : regroupe le traitement de _cancelOrder dans ce flux.
   Future<void> _cancelOrder(Json order) async {
     if (await _confirm('Annuler cette commande ?') && mounted) {
       _action('order-status', {
@@ -863,6 +892,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// _editLine : regroupe le traitement de _editLine dans ce flux.
   Future<void> _editLine(Json order, Json line, {bool cancel = false}) async {
     final body = {..._orderVersion(order), 'item': line['id']};
     if (cancel) {
@@ -917,6 +947,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     }
   }
 
+  /// _movement : regroupe le traitement de _movement dans ce flux.
   Future<void> _movement(Json row) async {
     final values = await showDialog<Json>(
       context: context,
@@ -925,10 +956,12 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     if (mounted && values != null) _action('movement', values);
   }
 
+  /// _sectionActions : regroupe le traitement de _sectionActions dans ce flux.
   List<Widget> _sectionActions(String section, Workspace workspace) {
     final restaurant = workspace.restaurant;
     final canOrder =
         _pendingOrder == null && workspace.choices('menu').isNotEmpty;
+    /// button : regroupe le traitement de button dans ce flux.
     Widget button(String label, VoidCallback? callback) =>
         OutlinedButton(onPressed: _busy ? null : callback, child: Text(label));
     return switch (section) {
@@ -963,6 +996,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     };
   }
 
+  /// _settings : regroupe le traitement de _settings dans ce flux.
   Widget _settings(Workspace workspace) {
     final settings = workspace.options['settings'] as Json?;
     return ListView(
@@ -997,6 +1031,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final workspace = _workspace;
@@ -1202,6 +1237,8 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  // Vues metier : stocks, mouvements, cuisine, commandes et plan de salle.
+  // Vues metier du poste : chaque constructeur ci-dessous rend une section.
   Widget _stockView(List<Json> rows, Workspace workspace) {
     final outRows = rows.where((row) => _number(row['quantity']) <= 0).length;
     final lowRows = rows
@@ -1352,6 +1389,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _stockMetric : regroupe le traitement de _stockMetric dans ce flux.
   Widget _stockMetric(String label, int value, Color color, IconData icon) =>
       Expanded(
         child: Container(
@@ -1395,6 +1433,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         ),
       );
 
+  /// _stockCard : regroupe le traitement de _stockCard dans ce flux.
   Widget _stockCard(Json row, Workspace workspace) {
     final quantity = _number(row['quantity']);
     final threshold = double.tryParse(row['threshold']?.toString() ?? '');
@@ -1673,6 +1712,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _kitchenView : regroupe le traitement de _kitchenView dans ce flux.
   Widget _kitchenView(List<Json> rows, Workspace workspace) {
     final visible = _kitchenFilter == 'all'
         ? rows
@@ -1718,6 +1758,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   Icons.done_all,
                 ),
               ];
+              /// metric : regroupe le traitement de metric dans ce flux.
               Widget metric((String, int, Color, IconData) item) => Container(
                 padding: EdgeInsets.symmetric(
                   horizontal: compact ? 11 : 16,
@@ -1863,6 +1904,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _ordersView : regroupe le traitement de _ordersView dans ce flux.
   Widget _ordersView(List<Json> rows, Workspace workspace) {
     final visible = _orderFilter == 'all'
         ? rows
@@ -1917,6 +1959,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
                   Icons.done_all,
                 ),
               ];
+              /// metric : regroupe le traitement de metric dans ce flux.
               Widget metric((String, String, Color, IconData) item) =>
                   Container(
                     padding: EdgeInsets.symmetric(
@@ -2056,6 +2099,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _appHeader : regroupe le traitement de _appHeader dans ce flux.
   Widget _appHeader(
     Workspace workspace,
     List<String> sections,
@@ -2321,6 +2365,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _dateLabel : regroupe le traitement de _dateLabel dans ce flux.
   String _dateLabel(DateTime value) {
     const months = [
       'Jan',
@@ -2341,6 +2386,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     return '${value.day} ${months[value.month - 1]} ${value.year} | $hour:$minute';
   }
 
+  /// _tablePlan : regroupe le traitement de _tablePlan dans ce flux.
   Widget _tablePlan(List<Json> tables, Workspace workspace) {
     final areas = <String, List<Json>>{};
     for (final table in tables) {
@@ -2469,6 +2515,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _tableMetric : regroupe le traitement de _tableMetric dans ce flux.
   Widget _tableMetric(String label, int value, Color color, IconData icon) =>
       Expanded(
         child: Container(
@@ -2512,6 +2559,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
         ),
       );
 
+  /// _tablePlanForAreas : regroupe le traitement de _tablePlanForAreas dans ce flux.
   Widget _tablePlanForAreas(List<Json> tables, Workspace workspace) {
     final areas = <String, List<Json>>{};
     for (final table in tables) {
@@ -2626,6 +2674,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _tablesFitFloorPlan : regroupe le traitement de _tablesFitFloorPlan dans ce flux.
   bool _tablesFitFloorPlan(List<Json> tables, double width) {
     if (tables.isEmpty ||
         tables.length >= 10 ||
@@ -2648,6 +2697,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     return true;
   }
 
+  /// _floorTable : regroupe le traitement de _floorTable dans ce flux.
   Widget _floorTable(Json table, Workspace workspace, {double width = 116}) {
     final dark = restoIsDark(context);
     final occupied = const {true, 1, '1'}.contains(table['occupied']);
@@ -2765,6 +2815,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _showTableDetails : regroupe le traitement de _showTableDetails dans ce flux.
   Future<void> _showTableDetails(Json table, Workspace workspace) async {
     final occupied = const {true, 1, '1'}.contains(table['occupied']);
     final held = const {true, 1, '1'}.contains(table['held']);
@@ -2906,6 +2957,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _checkoutTicket : regroupe le traitement de _checkoutTicket dans ce flux.
   Widget _checkoutTicket(Json order) {
     final dark = restoIsDark(context);
     final primaryText = restoTextColor(context);
@@ -3081,6 +3133,7 @@ class _RestaurantWorkspaceState extends State<_RestaurantWorkspace> {
     );
   }
 
+  /// _row : regroupe le traitement de _row dans ce flux.
   Widget _row(String section, Json row, Workspace workspace) {
     final dark = restoIsDark(context);
     final primaryText = restoTextColor(context);
@@ -3571,6 +3624,7 @@ class _StockMovement extends StatefulWidget {
   const _StockMovement({required this.item});
   final Json item;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<_StockMovement> createState() => _StockMovementState();
 }
@@ -3581,6 +3635,7 @@ class _StockMovementState extends State<_StockMovement> {
   String _quantity = '';
   String _note = '';
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     return AlertDialog(

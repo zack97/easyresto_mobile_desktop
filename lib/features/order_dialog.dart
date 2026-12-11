@@ -1,3 +1,5 @@
+/// Navigation : Catalogue, panier et envoi des commandes natives.
+
 import 'dart:async';
 import 'dart:math';
 
@@ -50,6 +52,7 @@ class OrderDialog extends StatefulWidget {
   final ValueChanged<Json>? onSubmit;
   final VoidCallback? onClose;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<OrderDialog> createState() => _OrderDialogState();
 }
@@ -86,6 +89,7 @@ class _OrderLine {
   String option = '';
   String note = '';
 
+  /// toJson : regroupe le traitement de toJson dans ce flux.
   Json toJson() => {
     'id': item['id'].toString(),
     'quantity': quantity,
@@ -106,6 +110,7 @@ class _OrderDialogState extends State<OrderDialog> {
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
 
+  /// Initialise les donnees et abonnements du composant.
   @override
   void initState() {
     super.initState();
@@ -117,6 +122,7 @@ class _OrderDialogState extends State<OrderDialog> {
     }
   }
 
+  /// Libere les ressources et ecouteurs detenus par le composant.
   @override
   void dispose() {
     _clockTimer?.cancel();
@@ -160,6 +166,7 @@ class _OrderDialogState extends State<OrderDialog> {
     (sum, line) => sum + (_price(line.item) * 100).round() * line.quantity,
   );
 
+  /// _increment : regroupe le traitement de _increment dans ce flux.
   void _increment(Json item) {
     final id = item['id'].toString();
     setState(() {
@@ -172,6 +179,7 @@ class _OrderDialogState extends State<OrderDialog> {
     });
   }
 
+  /// _decrement : regroupe le traitement de _decrement dans ce flux.
   void _decrement(String id) {
     final line = _lines[id];
     if (line == null) return;
@@ -184,6 +192,7 @@ class _OrderDialogState extends State<OrderDialog> {
     });
   }
 
+  /// _send : regroupe le traitement de _send dans ce flux.
   Future<void> _send() async {
     if (_lines.isEmpty) return;
     String? paymentMethod;
@@ -261,6 +270,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final editing = widget.order != null;
@@ -379,6 +389,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _posHeader : regroupe le traitement de _posHeader dans ce flux.
   Widget _posHeader({required bool wide, required bool editing}) {
     final dark = restoIsDark(context);
     final accent = restoAccentColor(context);
@@ -480,6 +491,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _tablePicker : regroupe le traitement de _tablePicker dans ce flux.
   Widget _tablePicker(bool wide) {
     final theme = Theme.of(context);
     final tables = [
@@ -520,6 +532,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _tableOption : regroupe le traitement de _tableOption dans ce flux.
   Widget _tableOption(Json table) {
     final dark = restoIsDark(context);
     final id = table['id'].toString();
@@ -555,6 +568,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _menu : regroupe le traitement de _menu dans ce flux.
   Widget _menu() {
     final dark = restoIsDark(context);
     final active =
@@ -671,6 +685,7 @@ class _OrderDialogState extends State<OrderDialog> {
       ],
     );
   }
+  /// _productTile : regroupe le traitement de _productTile dans ce flux.
   Widget _productTile(Json item, int index, String category) {
     const colors = [
       Color(0xff1769c2),
@@ -798,6 +813,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _quantityControls : regroupe le traitement de _quantityControls dans ce flux.
   Widget _quantityControls(Json item, int quantity) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -819,6 +835,7 @@ class _OrderDialogState extends State<OrderDialog> {
     ],
   );
 
+  /// _basket : regroupe le traitement de _basket dans ce flux.
   Widget _basket() {
     final accent = restoAccentColor(context);
     final currency = _currency;
@@ -916,6 +933,7 @@ class _OrderDialogState extends State<OrderDialog> {
     );
   }
 
+  /// _lineDetails : regroupe le traitement de _lineDetails dans ce flux.
   Widget _lineDetails(_OrderLine line) {
     final options = (line.item['optionsText']?.toString() ?? '')
         .split(RegExp(r'\r?\n'))

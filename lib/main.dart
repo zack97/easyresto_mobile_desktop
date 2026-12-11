@@ -1,3 +1,5 @@
+/// Navigation : Point entree Flutter : initialise l application native.
+
 import 'package:flutter/material.dart';
 
 import 'core/easyresto_api.dart';
@@ -13,6 +15,7 @@ class EasyRestoApp extends StatefulWidget {
   const EasyRestoApp({required this.api, super.key});
   final EasyRestoApi api;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<EasyRestoApp> createState() => _EasyRestoAppState();
 }
@@ -24,6 +27,7 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
   String _language = 'fr';
   String? _error;
 
+  /// _theme : regroupe le traitement de _theme dans ce flux.
   ThemeData _theme(bool dark) {
     final brightness = dark ? Brightness.dark : Brightness.light;
     return ThemeData(
@@ -85,6 +89,7 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
     }
   }
 
+  /// _expire : regroupe le traitement de _expire dans ce flux.
   void _expire() {
     setState(() {
       _account = null;
@@ -92,6 +97,7 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
     });
   }
 
+  /// _signOut : regroupe le traitement de _signOut dans ce flux.
   Future<void> _signOut() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -109,12 +115,14 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
     }
   }
 
+  /// Libere les ressources et ecouteurs detenus par le composant.
   @override
   void dispose() {
     widget.api.close();
     super.dispose();
   }
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final account = _account;

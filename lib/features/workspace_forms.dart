@@ -1,3 +1,5 @@
+/// Navigation : Champs et dialogues des actions du poste natif.
+
 import 'package:flutter/material.dart';
 
 import '../core/easyresto_api.dart';
@@ -293,6 +295,7 @@ class WorkspaceActionDialog extends StatefulWidget {
   final List<WorkspaceField> fields;
   final Future<String?> Function(Json values) submit;
 
+  /// createState : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   State<WorkspaceActionDialog> createState() => _WorkspaceActionDialogState();
 }
@@ -305,6 +308,7 @@ class _WorkspaceActionDialogState extends State<WorkspaceActionDialog> {
   bool _busy = false;
   String? _error;
 
+  /// _submit : regroupe le traitement de _submit dans ce flux.
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
     _form.currentState!.save();
@@ -330,6 +334,7 @@ class _WorkspaceActionDialogState extends State<WorkspaceActionDialog> {
     }
   }
 
+  /// _field : regroupe le traitement de _field dans ce flux.
   Widget _field(WorkspaceField field) {
     final value = _values[field.key];
     final decoration = InputDecoration(labelText: field.label);
@@ -394,6 +399,7 @@ class _WorkspaceActionDialogState extends State<WorkspaceActionDialog> {
     }
   }
 
+  /// _pickDate : regroupe le traitement de _pickDate dans ce flux.
   Future<void> _pickDate(FormFieldState<DateTime> field) async {
     final date = field.value ?? DateTime.now();
     final day = await showDatePicker(
@@ -413,6 +419,7 @@ class _WorkspaceActionDialogState extends State<WorkspaceActionDialog> {
     );
   }
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,

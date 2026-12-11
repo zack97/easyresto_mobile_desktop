@@ -1,3 +1,5 @@
+/// Navigation : Client HTTP et modeles partages avec le backend.
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -54,11 +56,17 @@ Uri apiOrigin() {
 }
 
 abstract interface class EasyRestoApi {
+  /// signIn : traite l action utilisateur ou metier et coordonne les changements associes.
   Future<Account> signIn(String email, String password);
+  /// changeTemporaryPassword : traite l action utilisateur ou metier et coordonne les changements associes.
   Future<Account> changeTemporaryPassword(String password);
+  /// workspace : charge ou actualise les donnees necessaires a cette partie.
   Future<Workspace> workspace(int id, {String? section, int page = 1});
+  /// action : regroupe le traitement de action dans ce flux.
   Future<Json> action(int id, String name, Json body);
+  /// signOut : traite l action utilisateur ou metier et coordonne les changements associes.
   Future<void> signOut();
+  /// close : traite l action utilisateur ou metier et coordonne les changements associes.
   void close();
 }
 
@@ -69,6 +77,7 @@ final class HttpEasyRestoApi implements EasyRestoApi {
   final HttpClient _client;
   String? _token;
 
+  /// _request : regroupe le traitement de _request dans ce flux.
   Future<Json> _request(
     String path, {
     Json? body,
@@ -117,6 +126,7 @@ final class HttpEasyRestoApi implements EasyRestoApi {
     }
   }
 
+  /// signIn : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   Future<Account> signIn(String email, String password) async {
     final data = await _request(
@@ -136,12 +146,14 @@ final class HttpEasyRestoApi implements EasyRestoApi {
     }
   }
 
+  /// changeTemporaryPassword : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   Future<Account> changeTemporaryPassword(String password) async {
     await _request('change-password', body: {'password': password});
     return Account.fromJson(await _request('me'));
   }
 
+  /// workspace : charge ou actualise les donnees necessaires a cette partie.
   @override
   Future<Workspace> workspace(int id, {String? section, int page = 1}) async {
     return Workspace.fromJson(
@@ -187,10 +199,12 @@ final class HttpEasyRestoApi implements EasyRestoApi {
     }
   }
 
+  /// action : regroupe le traitement de action dans ce flux.
   @override
   Future<Json> action(int id, String name, Json body) =>
       _request('restaurants/$id/actions/$name', body: body);
 
+  /// signOut : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   Future<void> signOut() async {
     try {
@@ -200,6 +214,7 @@ final class HttpEasyRestoApi implements EasyRestoApi {
     }
   }
 
+  /// close : traite l action utilisateur ou metier et coordonne les changements associes.
   @override
   void close() => _client.close(force: true);
 }
@@ -271,6 +286,7 @@ final class Workspace {
   final Json pagination;
   final Json options;
 
+  /// choices : regroupe le traitement de choices dans ce flux.
   List<Json> choices(String key) =>
       (options[key] as List<Object?>?)?.cast<Json>() ?? const [];
 }

@@ -1,3 +1,5 @@
+/// Navigation : Couleurs, theme et composants visuels natifs partages.
+
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -29,6 +31,7 @@ class RestoBackdrop extends StatelessWidget {
   const RestoBackdrop({required this.child, super.key});
   final Widget child;
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final dark = restoIsDark(context);
@@ -69,6 +72,7 @@ class RestoLogo extends StatelessWidget {
   const RestoLogo({this.size = 44, super.key});
   final double size;
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(size * .23),
@@ -85,6 +89,7 @@ class RestoBrandText extends StatelessWidget {
   const RestoBrandText({this.style, super.key});
   final TextStyle? style;
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final base = (style ?? Theme.of(context).textTheme.titleMedium ?? const TextStyle())
@@ -158,6 +163,7 @@ class RestoGlass extends StatelessWidget {
   final Widget child;
   final bool? dark;
 
+  /// Construit et retourne cette partie de l interface.
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context);
