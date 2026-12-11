@@ -21,6 +21,7 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
   Account? _account;
   bool _busy = false;
   bool _darkMode = true;
+  String _language = 'fr';
   String? _error;
 
   ThemeData _theme(bool dark) {
@@ -136,7 +137,9 @@ class _EasyRestoAppState extends State<EasyRestoApp> {
               ),
               onSignOut: _signOut,
               darkMode: _darkMode,
+              language: _language,
               onThemeChanged: (value) => setState(() => _darkMode = value),
+              onLanguageChanged: (value) => setState(() => _language = value),
             )
           : WorkspaceScreen(
               api: widget.api,
